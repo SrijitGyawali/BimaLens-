@@ -8,8 +8,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,15 +23,48 @@ var periodPattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
 func fail(c *gin.Context, status int, code, message string) {
 	c.AbortWithStatusJSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
 }
-func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64) *gin.Engine {
+
+// limiter allows at most max requests per minute across all callers.
+type limiter struct {
+	mu     sync.Mutex
+	window time.Time
+	count  int
+	max    int
+}
+
+func (l *limiter) allow(now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if now.Sub(l.window) >= time.Minute {
+		l.window, l.count = now, 0
+	}
+	if l.count >= l.max {
+		return false
+	}
+	l.count++
+	return true
+}
+
+// sameOrigin reports whether the browser's Origin header names the host that served this request.
+func sameOrigin(origin, host string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, host)
+}
+
+// New builds the HTTP handler. When staticDir is set, it also serves the built frontend from that folder.
+func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64, staticDir string) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
+	asks := &limiter{max: 30}
 	r.Use(func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("Cache-Control", "no-store")
+		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			c.Header("Cache-Control", "no-store")
+		}
 		incoming := c.GetHeader("Origin")
-		if incoming != "" && incoming != origin {
+		if incoming != "" && incoming != origin && !sameOrigin(incoming, c.Request.Host) {
 			fail(c, 403, "origin_not_allowed", "This origin is not allowed.")
 			return
 		}
@@ -178,6 +216,10 @@ func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64)
 			fail(c, 503, "agent_unavailable", "The analyst is unavailable.")
 			return
 		}
+		if !asks.allow(time.Now()) {
+			fail(c, 429, "rate_limited", "The analyst is busy. Please try again in a minute.")
+			return
+		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 35*time.Second)
 		defer cancel()
 		answer, e := a.Ask(ctx, s, q.Question, q.Period, q.Scope)
@@ -187,7 +229,23 @@ func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64)
 		}
 		c.JSON(200, answer)
 	})
-	r.NoRoute(func(c *gin.Context) { fail(c, 404, "not_found", "Endpoint not found.") })
+	r.NoRoute(func(c *gin.Context) {
+		get := c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead
+		if staticDir == "" || !get || strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			fail(c, 404, "not_found", "Endpoint not found.")
+			return
+		}
+		// path.Clean on a rooted path removes any ".." so requests cannot leave staticDir.
+		name := filepath.Join(staticDir, filepath.FromSlash(path.Clean("/"+c.Request.URL.Path)))
+		if info, err := os.Stat(name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(c.Request.URL.Path, "/assets/") {
+				c.Header("Cache-Control", "public, max-age=31536000, immutable") // Vite fingerprints these names
+			}
+			c.File(name)
+			return
+		}
+		c.File(filepath.Join(staticDir, "index.html"))
+	})
 	return r
 }
 func validMetric(m string) bool {

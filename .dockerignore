@@ -1,0 +1,13 @@
+.git
+.github
+.claude
+.cache
+.venv
+**/node_modules
+**/__pycache__
+frontend/dist
+data
+docs/images
+docs/screenshots
+backend/*.exe
+*.db

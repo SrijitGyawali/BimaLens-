@@ -42,8 +42,13 @@ func main() {
 		log.Fatal("CHANGE_THRESHOLD must be a finite number between 0 and 1000")
 	}
 	a := agent.New(agent.Config{BaseURL: env("LLM_BASE_URL", ""), APIKey: env("LLM_API_KEY", ""), Model: env("LLM_MODEL", ""), ChangeThreshold: threshold})
-	r := api.New(analytics.New(d), a, env("FRONTEND_ORIGIN", "http://127.0.0.1:5173"), threshold)
-	srv := &http.Server{Addr: env("LISTEN_ADDR", "127.0.0.1:8080"), Handler: r, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+	r := api.New(analytics.New(d), a, env("FRONTEND_ORIGIN", "http://127.0.0.1:5173"), threshold, os.Getenv("STATIC_DIR"))
+	// Hosting platforms such as Render provide PORT; locally the API stays on loopback.
+	addr := env("LISTEN_ADDR", "127.0.0.1:8080")
+	if port := os.Getenv("PORT"); port != "" && os.Getenv("LISTEN_ADDR") == "" {
+		addr = "0.0.0.0:" + port
+	}
+	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	go func() {

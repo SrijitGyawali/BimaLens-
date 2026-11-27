@@ -1,0 +1,10 @@
+# Render blueprint: one Docker web service that serves the API and the website.
+# The optional AI analyst key (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL) is added in the Render dashboard.
+services:
+  - type: web
+    name: bimalens
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
