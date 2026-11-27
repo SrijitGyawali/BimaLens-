@@ -51,6 +51,7 @@ func TestAnalystToolCycle(t *testing.T) {
 		wantRequests      int
 	}{
 		{"valid", "{}", `{"claim_ids":["c1"]}`, false, 2},
+		{"fenced json", "{}", "```json\n{\"claim_ids\":[\"c1\"]}\n```", false, 2},
 		{"invented claim", "{}", `{"claim_ids":["c999"]}`, true, 2},
 		{"invented source", "{}", `{"claim_ids":["c1"],"source_ids":["invented"]}`, true, 2},
 		{"invalid arguments", `{"query":"SELECT 1"}`, "", true, 1},
@@ -78,7 +79,8 @@ func TestAnalystToolCycle(t *testing.T) {
 			if (err != nil) != tc.wantError || requests != tc.wantRequests {
 				t.Fatalf("response = %+v, error = %v, requests = %d", result, err, requests)
 			}
-			if !tc.wantError && (result.Mode != "ai" || !strings.Contains(result.Answer, "12345") || len(result.SourceIDs) != 1 || result.SourceIDs[0] != "source-1") {
+			if !tc.wantError && (result.Mode != "ai" || !strings.Contains(result.Answer, "12345") || len(result.SourceIDs) != 1 || result.SourceIDs[0] != "source-1" ||
+				len(result.ToolsUsed) != 1 || result.ToolsUsed[0] != "get_market_overview") {
 				t.Fatalf("response = %+v", result)
 			}
 		})

@@ -166,7 +166,9 @@ export function Analyst({ query, open, period, scope, status }: PageProps & { pe
       {pending && <State type="loading">Preparing your answer…</State>}
       {error && <State type="error">{error}</State>}
       {answer && <div className="analyst-answer" aria-live="polite"><h3>{answer.mode === 'ai' ? 'AI analyst response' : 'Deterministic brief'}</h3>
-        <p>{answer.answer}</p><Evidence ids={answer.source_ids} open={open} /><Warnings warnings={answer.warnings} /></div>}
+        <p>{answer.answer}</p>
+        {!!answer.tools_used?.length && <p className="tools-used">Data tools used: {answer.tools_used.map((name, index) => <code key={index}>{name}</code>)}</p>}
+        <Evidence ids={answer.source_ids} open={open} /><Warnings warnings={answer.warnings} /></div>}
     </section> : <section className="panel analyst">
       <span className="mode"><ChartNoAxesColumn size={15} /> Deterministic brief</span>
       <h2>Period summary</h2>

@@ -79,7 +79,7 @@ export type Status = {
   agent_enabled: boolean
   warnings: string[]
 }
-export type Answer = { mode: 'deterministic' | 'ai'; answer: string; source_ids: string[]; warnings: string[] }
+export type Answer = { mode: 'deterministic' | 'ai'; answer: string; source_ids: string[]; warnings: string[]; tools_used?: string[] }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch('/api/v1' + path, init)

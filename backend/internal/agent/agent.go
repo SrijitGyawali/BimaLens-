@@ -46,6 +46,8 @@ type Response struct {
 	Answer    string   `json:"answer"`
 	SourceIDs []string `json:"source_ids"`
 	Warnings  []string `json:"warnings"`
+	// ToolsUsed lists the data tools the model called, in order, so readers can see how the answer was built.
+	ToolsUsed []string `json:"tools_used"`
 }
 
 func New(config Config) *Agent {
@@ -74,7 +76,7 @@ func (a *Agent) Ask(ctx context.Context, s *analytics.Service, question, period,
 	if a.Enabled() {
 		mode = "ai"
 	}
-	response := Response{Mode: mode, SourceIDs: []string{}, Warnings: []string{}}
+	response := Response{Mode: mode, SourceIDs: []string{}, Warnings: []string{}, ToolsUsed: []string{}}
 	if scope == "" {
 		scope = "life"
 	}
@@ -140,6 +142,7 @@ func (a *Agent) askProvider(ctx context.Context, s *analytics.Service, response 
 				return response, errInvalidTool
 			}
 			calls[call.ID] = true
+			response.ToolsUsed = append(response.ToolsUsed, call.Function.Name)
 			result, err := runTool(s, call.Function, period, scope, a.config.ChangeThreshold, catalog)
 			if err != nil {
 				return response, err
@@ -200,7 +203,7 @@ func (a *Agent) complete(ctx context.Context, history []message) (message, error
 }
 
 func render(response Response, content string, catalog map[string]claim) (Response, error) {
-	fields, err := readObject(content)
+	fields, err := readObject(stripCodeFence(content))
 	var chosen []string
 	if err != nil || len(fields) != 1 || json.Unmarshal(fields["claim_ids"], &chosen) != nil || chosen == nil || len(chosen) > maxClaims {
 		return response, errInvalidOutput
@@ -221,6 +224,17 @@ func render(response Response, content string, catalog map[string]claim) (Respon
 		response.Answer = "The imported reports did not provide evidence for this question."
 	}
 	return response, nil
+}
+
+// stripCodeFence accepts a final answer wrapped in a Markdown code block, which many models add.
+func stripCodeFence(content string) string {
+	content = strings.TrimSpace(content)
+	if !strings.HasPrefix(content, "```") || !strings.HasSuffix(content, "```") || len(content) < 6 {
+		return content
+	}
+	content = strings.TrimSuffix(strings.TrimPrefix(content, "```"), "```")
+	content = strings.TrimPrefix(content, "json")
+	return strings.TrimSpace(content)
 }
 
 func readObject(data string) (map[string]json.RawMessage, error) {

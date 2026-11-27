@@ -181,6 +181,8 @@ tbody tr:hover { background: #eee5d9; }
 .mode { border-radius: 0; font-size: 10px; }
 .analyst-answer { border-radius: 0; background: #eee5d9; border: 0; padding: 22px; }
 .analyst-answer p { font-size: 12px; line-height: 1.9; }
+.tools-used { color: var(--muted); }
+.tools-used code { margin-left: 6px; padding: 1px 6px; background: var(--canvas); border: 1px solid var(--line); font-size: 11px; }
 .reports { gap: 0; border-top: 1px solid var(--line); }
 .report { border: 0; border-bottom: 1px solid var(--line); padding: 25px 0; gap: 18px; }
 .report-icon { border-radius: 0; background: #e9dbc9; }
