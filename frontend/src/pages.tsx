@@ -21,20 +21,19 @@ export function Overview({ query, scope, open }: PageProps & { scope: Scope }) {
     {overview.status === 'error' && <State type="error" retry={retry}>{overview.message}</State>}
     {overview.status === 'ready' && (!overview.data.period ? <State type="empty">Import an official report to view this market.</State> : <>
       <div className="kpis">
-        <article className="panel kpi"><h2>{overview.data.measurement_kind === 'cumulative_flow' ? 'Fiscal YTD premium' : 'Reported gross premium'}</h2>
-          <Value metric={overview.data.premium} format="npr" open={open} />
-          <p>{periodLabel(overview.data.period)}</p></article>
         <article className="panel kpi"><h2>Monthly gross premium</h2>
           <Value metric={overview.data.monthly_premium} format="npr" open={open} />
-          <p>{overview.data.monthly_premium.reason || 'Flow for the selected month'}</p></article>
+          <p>{periodLabel(overview.data.period)}</p></article>
         <article className="panel kpi"><h2>Monthly premium growth</h2>
           <Value metric={overview.data.growth} format="pct" open={open} directional />
           <p>{overview.data.comparison_period ? 'Compared with ' + periodLabel(overview.data.comparison_period) : overview.data.growth.reason || 'No comparable prior month'}</p></article>
+        <article className="panel kpi"><h2>Policies issued this month</h2>
+          <strong>{overview.data.policies_issued?.status === 'available' && overview.data.policies_issued.value !== null ? BigInt(overview.data.policies_issued.value).toLocaleString('en-IN') : 'Unavailable'}</strong>
+          <Evidence ids={overview.data.policies_issued?.source_ids} open={open} /><p>Policy count, not unique insured people</p></article>
       </div>
       <section className="panel policy-strip" aria-label="Reported policy indicators">
-        <div><h2>Policies issued this month</h2><strong>{overview.data.policies_issued?.value !== null && overview.data.policies_issued?.value !== undefined ? BigInt(overview.data.policies_issued.value).toLocaleString('en-IN') : 'Unavailable'}</strong><Evidence ids={overview.data.policies_issued?.source_ids} open={open} /></div>
         <div><h2>Active policies at month end</h2><strong>{overview.data.active_policies?.value !== null && overview.data.active_policies?.value !== undefined ? BigInt(overview.data.active_policies.value).toLocaleString('en-IN') : 'Unavailable'}</strong><Evidence ids={overview.data.active_policies?.source_ids} open={open} /></div>
-        <p>Policy counts are not unique insured people. Active policies are shown only where reported.</p>
+        <p>Active policies are shown only where reported. Monthly premiums and month-end policy counts measure different things.</p>
       </section>
       <Warnings warnings={overview.data.warnings} />
       <div className="overview-grid">

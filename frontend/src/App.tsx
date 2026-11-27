@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Activity, BarChart3, CalendarDays, ChartSpline, ChevronDown, Files, Globe2, LayoutGrid, ScanLine } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Activity, ArrowUpRight, BarChart3, CalendarDays, ChevronDown, Files, LayoutGrid, ScanLine } from 'lucide-react'
 import { useResource } from './api'
 import type { Period, Scope, Status } from './api'
 import { SourceDialog, State } from './components'
 import { periodLabel, scopeName } from './format'
 import { Analyst, Changes, Insurers, Overview, Sources } from './pages'
+import { Brand, Landing } from './Landing'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
@@ -14,6 +15,11 @@ const navigation = [
   { id: 'sources', label: 'Sources', icon: Files },
 ] as const
 type Page = typeof navigation[number]['id']
+
+function currentPage(): Page | 'home' {
+  const route = window.location.hash.slice(1)
+  return navigation.some(item => item.id === route) ? route as Page : 'home'
+}
 
 function saved(key: string) {
   try { return localStorage.getItem('bimalens:' + key) ?? '' }
@@ -26,7 +32,19 @@ function save(key: string, value: string) {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>('overview')
+  const [page, setPage] = useState(currentPage)
+  useEffect(() => {
+    const onRoute = () => {
+      if (window.location.hash === '#content') return
+      const next = currentPage()
+      setPage(previous => { if (previous !== next || next !== 'home') window.scrollTo(0, 0); return next })
+    }
+    window.addEventListener('hashchange', onRoute)
+    return () => window.removeEventListener('hashchange', onRoute)
+  }, [])
+  useEffect(() => {
+    document.title = page === 'home' ? 'BimaLens — Nepal’s insurance market, in focus' : `${navigation.find(item => item.id === page)?.label} | BimaLens`
+  }, [page])
   const [scope, setScope] = useState<Scope>(saved('scope') === 'micro_life' ? 'micro_life' : 'life')
   const [selected, setSelected] = useState(() => saved('period:' + scope))
   const [source, setSource] = useState<string>()
@@ -39,24 +57,29 @@ export default function App() {
   const query = new URLSearchParams({ scope, ...(period ? { period } : {}) }).toString()
   const props = { query, open: setSource }
 
+  if (page === 'home') return <Landing />
+
   return <div className="shell">
-    <a href="#content" className="skip-link">Skip to content</a>
+    <a href="#content" className="skip-link" onClick={event => {
+      event.preventDefault()
+      document.getElementById('content')?.focus()
+    }}>Skip to content</a>
     <aside className="sidebar">
-      <div className="brand"><span className="brand-icon"><ChartSpline size={25} strokeWidth={2.3} /></span>
-        <div><strong>BimaLens</strong><span>Insurance research</span></div></div>
+      <Brand />
+      <span className="workspace-label">The research desk</span>
       <nav aria-label="Workspace">
         {navigation.map(({ id, label, icon: Icon }) =>
-          <button key={id} className={page === id ? 'nav-link active' : 'nav-link'} onClick={() => setPage(id)} aria-current={page === id ? 'page' : undefined}>
+          <a href={'#' + id} key={id} className={page === id ? 'nav-link active' : 'nav-link'} aria-current={page === id ? 'page' : undefined}>
             <Icon size={18} /> <span>{label}</span>
-          </button>)}
+          </a>)}
       </nav>
-      <div className="sidebar-footer"><Globe2 size={16} /> <span>Nepal Insurance Authority</span></div>
+      <div className="sidebar-footer"><span>Built on official NIA reports.<br />Made for a clearer view.</span><a href="#home">About BimaLens <ArrowUpRight size={14} /></a></div>
     </aside>
     <div className="workspace">
       <header className="toolbar">
         <div className="data-indicator">
           <span className={'status-dot' + (latest ? ' live' : '')} />
-          <span>{latest ? 'Latest import · ' + periodLabel(latest) : statusResult.status === 'error' ? 'Data service unavailable' : statusResult.status === 'loading' ? 'Checking source coverage' : 'Awaiting official reports'}</span>
+          <span>{latest ? 'Latest report · ' + periodLabel(latest) : statusResult.status === 'error' ? 'Data service unavailable' : statusResult.status === 'loading' ? 'Checking source coverage' : 'Awaiting official reports'}</span>
         </div>
         <div className="filters">
           <label className="filter"><CalendarDays size={16} /><span className="sr-only">Fiscal period</span>
@@ -77,7 +100,7 @@ export default function App() {
           </label>
         </div>
       </header>
-      <main id="content" className="content">
+      <main id="content" className="content" tabIndex={-1}>
         {page !== 'sources' && periodsResult.status === 'error' && <State type="error" retry={retryPeriods}>{periodsResult.message}</State>}
         {page !== 'sources' && periodsResult.status === 'loading' && <State type="loading">Loading reporting periods…</State>}
         {periodsResult.status === 'ready' && <>
