@@ -4,9 +4,13 @@
 
 BimaLens turns the Nepal Insurance Authority's (NIA) official monthly Excel reports into one research desk: premiums, market shares, concentration and insurer histories, where every number links back to the exact workbook cell it came from.
 
+### Live demo: **[bimalens.onrender.com](https://bimalens.onrender.com)**
+
+> Hosted on Render's free plan: the first visit after a quiet period can take about a minute while the server wakes up.
+
 ![BimaLens market overview](docs/images/overview.png)
 
-**Contents:** [Overview](#overview) · [Key findings](#key-findings) · [Features](#features) · [Architecture](#architecture) · [How the data is built](#how-the-data-is-built) · [AI analyst](#ai-analyst) · [Report watcher](#report-watcher) · [Getting started](#getting-started) · [Testing](#testing) · [Project structure](#project-structure)
+**Contents:** [Overview](#overview) · [Key findings](#key-findings) · [Features](#features) · [Architecture](#architecture) · [How the data is built](#how-the-data-is-built) · [AI analyst](#ai-analyst) · [Report watcher](#report-watcher) · [Getting started](#getting-started) · [Deployment](#deployment) · [Testing](#testing) · [Project structure](#project-structure)
 
 ---
 
@@ -189,6 +193,17 @@ Open **http://127.0.0.1:5173**. Use `127.0.0.1` rather than `localhost`, and res
 
 Other settings (port, database path, flag threshold) are listed in [.env.example](.env.example).
 
+## Deployment
+
+The live site runs as **one Render web service** built from the [Dockerfile](Dockerfile):
+
+1. Build the React site.
+2. Download the pinned NIA workbooks and verify their hashes. NIA's server omits an intermediate TLS certificate, so the public one is bundled in [ingestion/certs](ingestion/certs) to complete the chain; certificate verification stays on.
+3. Import the facts into SQLite.
+4. Ship a small non-root image in which the Go server serves both the API and the website.
+
+The data is rebuilt from the official source on every deploy, so the workbooks and database are never committed. The public site limits the AI analyst to 30 questions a minute. [render.yaml](render.yaml) records the service settings.
+
 ## Testing
 
 ```powershell
@@ -205,6 +220,7 @@ python scripts/evaluate.py   # needs the API running and the workbooks downloade
 | Frontend formatting tests | 7 passed |
 | Workbook-to-API evaluation ([20 questions](evaluation/questions.json)) | 20 / 20 passed |
 | Repeat import | Still 9 sources and 630 facts |
+| Same evaluation against the live site | 20 / 20 passed |
 
 The evaluation reads the original workbook cells independently and compares them with the live API. It tests data accuracy, not the accuracy of a live AI model. CI runs the tests on every push.
 
@@ -231,4 +247,4 @@ The brief allows AI coding tools. The first version was built with OpenAI Codex 
 - Covers conventional life insurers only; dedicated micro-life and non-life insurers are not yet imported.
 - Growth is month over month; year-over-year needs more history.
 - The AI analyst has been tested with a simulated provider, not yet with a live API key.
-- No hosted deployment yet. Next: a public demo, micro-life ingestion, and a [demo walkthrough](docs/demo.md) video.
+- The free hosting plan sleeps when idle. Next: micro-life ingestion and a [demo walkthrough](docs/demo.md) video.
