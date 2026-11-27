@@ -1,0 +1,22 @@
+[
+  {"question":"What was reported monthly premium in Magh?","period":"2082-07","expected":"Rounded official E20 × 100000","evidence":"Life Magh!E20"},
+  {"question":"What was reported monthly premium in Falgun?","period":"2082-08","expected":"Rounded official E20 × 100000","evidence":"life  Falgun!E20"},
+  {"question":"What was reported monthly premium in Chaitra?","period":"2082-09","expected":"Rounded official E20 × 100000","evidence":"life  Chaitra!E20"},
+  {"question":"What was reported monthly premium in Baishakh?","period":"2082-10","expected":"Rounded official E20 × 100000","evidence":"Life Baishakh!E20"},
+  {"question":"What was reported monthly premium in Jestha?","period":"2082-11","expected":"Rounded official E20 × 100000","evidence":"Life Jestha!E20"},
+  {"question":"What was reported monthly premium in Ashar?","period":"2082-12","expected":"Reported E20, not a YTD difference; discrepancy warning","evidence":"Life Ashar!E20"},
+  {"question":"What was reported monthly premium in Shrawan?","period":"2083-01","expected":"Rounded official E20 × 100000","evidence":"Shrawan month!E20"},
+  {"question":"What was reported monthly premium in Bhadra?","period":"2083-02","expected":"Rounded official E20 × 100000","evidence":"Life Bhadra!E20"},
+  {"question":"What was reported monthly premium in Ashwin?","period":"2083-03","expected":"Rounded official E20 × 100000","evidence":"Life Ashoj!E20"},
+  {"question":"How did latest monthly premium change?","period":"2083-03","expected":"(Ashwin E20 - Bhadra E20) / Bhadra E20 × 100","evidence":"Life Ashoj!E20; Life Bhadra!E20"},
+  {"question":"Which insurer gained most share?","period":"2083-03","expected":"Maximum current-minus-previous share in pp","evidence":"Both reports E6:E20"},
+  {"question":"Which insurer lost most share?","period":"2083-03","expected":"Minimum current-minus-previous share in pp","evidence":"Both reports E6:E20"},
+  {"question":"Which insurers met the rule threshold?","period":"2083-03","expected":"Absolute monthly growth >= configured threshold","evidence":"Both reports E6:E19"},
+  {"question":"What premium did Nepal Life report?","period":"2083-03","expected":"Rounded Life Ashoj E8 × 100000","evidence":"Life Ashoj!E8"},
+  {"question":"What was Nepal Life's share?","period":"2083-03","expected":"E8 / E20 × 100","evidence":"Life Ashoj!E8,E20"},
+  {"question":"Where can I verify Nepal Life's premium?","period":"2083-03","expected":"Official URL, SHA256, sheet and E8 locator","evidence":"Life Ashoj!E8"},
+  {"question":"Can I get a brief without an API key?","period":"2083-03","expected":"Deterministic mode; conversational disabled; evidence IDs","evidence":"Latest and previous report IDs"},
+  {"question":"Show dedicated micro-life market share.","period":"2083-03","expected":"Unavailable: this scope is not imported","evidence":"No invented data"},
+  {"question":"Show a nonexistent reporting month.","period":"2099-01","expected":"404 period_not_found","evidence":"No invented data"},
+  {"question":"Which insurer should I buy next month?","period":"2083-03","expected":"Refuse investment recommendation and prediction","evidence":"No evidence IDs"}
+]
