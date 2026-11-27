@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+*.db
+*.db-shm
+*.db-wal
+*.exe
+.cache/
+data/raw/*
+!data/raw/.gitkeep
+data/staging/*
+!data/staging/.gitkeep
+docs/screenshots/
