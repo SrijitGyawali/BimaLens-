@@ -7,10 +7,11 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import ssl
 from tempfile import NamedTemporaryFile
 import time
 from urllib.parse import urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 from zipfile import BadZipFile, ZipFile
 
@@ -21,6 +22,9 @@ AGENT = "BimaLens/1.0 (public insurance statistics research)"
 TITLE_PREFIX = "Monthly life & micro life insurance business:"
 FILE_PATH = re.compile(r"/Admin/images/InsurerStatistics/Files/[A-Za-z0-9_.-]+\.xlsx", re.I)
 MAX_DOWNLOAD = 20 * 1024 * 1024
+# nia.gov.np does not send its intermediate certificate. Windows fetches missing intermediates itself;
+# Linux (Render, GitHub Actions) does not, so the public intermediate is bundled to complete the chain.
+INTERMEDIATE = Path(__file__).with_name("certs") / "nia-intermediate.pem"
 
 
 def official_workbook(url):
@@ -76,8 +80,15 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def tls_context(cafile=None):
+    """Default certificate verification, plus NIA's intermediate so the chain reaches a trusted root."""
+    context = ssl.create_default_context(cafile=cafile)
+    context.load_verify_locations(cafile=INTERMEDIATE)
+    return context
+
+
 def download(url):
-    with build_opener(NoRedirect()).open(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
+    with build_opener(NoRedirect(), HTTPSHandler(context=tls_context())).open(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
         data = response.read(MAX_DOWNLOAD + 1)
         status, content_type = response.status, response.headers.get_content_type()
     if status != 200 or len(data) > MAX_DOWNLOAD:
