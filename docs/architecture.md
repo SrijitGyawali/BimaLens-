@@ -11,3 +11,5 @@ React fetches the same typed results used by the analyst. Its Vite development p
 The optional provider receives only bounded typed tool schemas. Tools call the same analytics service. Go creates evidence-linked claims and the model selects approved claim IDs; the final text is assembled from those claims. Provider-generated free-form numeric claims are never shown. No-key operation uses a clearly labeled deterministic market brief. Mock-provider tests verify orchestration without credentials.
 
 The default server binds loopback. CORS, input limits, request deadlines and safe errors are implemented. This is a local research demo; network deployment would require authentication, rate limits, operational monitoring, and a reviewed data-redistribution policy. The project is not published by this build.
+
+A scheduled GitHub Action runs `ingestion/watch.py` daily. It reuses the acquisition and workbook adapter code to validate any report newer than the latest pinned month (or a revision of a pinned month) and proposes it as a pull request that changes only the manifest. Sources therefore never enter the dataset without review.

@@ -1,0 +1,52 @@
+name: Watch NIA reports
+
+# Checks the official NIA listing every morning (09:00 Nepal time) for a new monthly life report.
+# A report that passes validation is proposed as a pull request that changes only the source manifest.
+on:
+  schedule:
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: watch-nia
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r ingestion/requirements.txt
+      - name: Check the listing and validate new reports
+        id: watch
+        run: |
+          python ingestion/watch.py --summary "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Propose new reports as a pull request
+        if: steps.watch.outputs.new_reports != '' && steps.watch.outputs.new_reports != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERIODS: ${{ steps.watch.outputs.periods }}
+        run: |
+          branch="nia-report/$PERIODS"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "Branch $branch already exists; an earlier run has proposed these reports."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add docs/source-manifest.json
+          git commit -m "data: add NIA monthly life report $PERIODS"
+          git push origin "$branch"
+          if ! gh pr create --base main --head "$branch" --title "data: add NIA monthly life report $PERIODS" --body-file "$RUNNER_TEMP/summary.md"; then
+            echo "::error::Branch $branch was pushed, but the pull request could not be opened. Enable 'Allow GitHub Actions to create and approve pull requests' under Settings > Actions > General, or open it manually."
+            exit 1
+          fi

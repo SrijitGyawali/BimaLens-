@@ -1,10 +1,12 @@
-.PHONY: setup fetch import test dev-api dev-ui build
+.PHONY: setup fetch watch import test dev-api dev-ui build
 setup:
 	python -m pip install -r ingestion/requirements.txt
 	cd backend && go mod download
 	cd frontend && npm ci
 fetch:
 	python ingestion/fetch.py
+watch:
+	python ingestion/watch.py
 import:
 	python ingestion/normalize.py
 	cd backend && go run ./cmd/import --file ../data/staging/facts.json

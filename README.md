@@ -41,6 +41,7 @@ BimaLens brings these reports into one research desk. Users can compare premiums
 - **Sources**: the original workbook link, SHA-256, retrieval date, raw values, units and cell coordinates behind every figure.
 - **AI analyst (optional)**: a tool-calling agent answers questions using seven read-only data tools. It can only pick from claims that Go calculated from the data, so it cannot invent numbers, and the answer shows which tools it used. Without an API key, the app shows a deterministic brief instead.
 - **Reproducible pipeline**: Python downloads and checks the workbooks; Go imports them atomically into SQLite, and running the import twice adds no duplicates.
+- **Report watcher**: a scheduled GitHub Action checks the NIA listing every morning, validates any new monthly report with the same parser as the import, and opens a pull request that adds it to the source manifest. See [Keeping the data current](#keeping-the-data-current).
 
 ## Architecture
 
@@ -59,7 +60,7 @@ Python handles workbook parsing; Go owns exact calculations and validated respon
 
 ## Verified data
 
-The source feasibility gate passed on **27 November 2026**. Nine official workbooks cover **Magh 2082 through Ashwin 2083**: six months of FY 2082/83 and three of FY 2083/84. They contain **14 conventional life insurers, 9 official subtotals, and 630 normalized facts**. Ashwin was the newest conventional-life report visible in the listing at retrieval; this is a pinned dataset, not a continuously updated feed.
+The source feasibility gate passed on **27 November 2026**. Nine official workbooks cover **Magh 2082 through Ashwin 2083**: six months of FY 2082/83 and three of FY 2083/84. They contain **14 conventional life insurers, 9 official subtotals, and 630 normalized facts**. Ashwin was the newest conventional-life report visible in the listing at retrieval. The dataset is pinned: new reports enter only through a reviewed change to the manifest, which the [report watcher](#keeping-the-data-current) proposes automatically.
 
 Monthly first premium, renewal premium, total premium and policies issued are available in all nine reports. Active-policy stock is available in six. The scope includes micro policies sold by conventional life insurers; it excludes dedicated micro-life insurers and the separately reported foreign-employment pool. Shares use the official conventional-life subtotal.
 
@@ -119,6 +120,23 @@ go run ./cmd/import --file ../data/staging/facts.json
 
 The offline normalizer never requires internet access. An empty database displays honest unavailable states. Unknown layouts, hash changes, units, aliases, and unexplained subtotal mismatches fail with diagnostics. For a new source revision, review the new bytes and increment its manifest version; retain prior sources.
 
+## Keeping the data current
+
+NIA publishes one monthly life report roughly every month. [`ingestion/watch.py`](ingestion/watch.py) automates finding and checking it:
+
+1. It reads the official listing (respecting robots.txt) and works out each report's fiscal month from its title, accepting spelling variants such as *Baishak* and *Baishakh*.
+2. It takes only reports **newer than the latest pinned month**, or a new file for a month that is already pinned (an official revision, which gets the next version number). The listing also holds older reports back to 2081; those are outside the dataset and are ignored.
+3. It downloads each candidate, checks it is a real XLSX file, and parses it with the same adapter as the import: headings, all 14 insurer rows, reconciliation to the official subtotal, and agreement between the listing title and the worksheet's month. A changed layout fails loudly instead of entering the data.
+4. It adds the report to `docs/source-manifest.json` and writes a summary with the total premium, policies issued and SHA-256.
+
+[`.github/workflows/watch-nia.yml`](.github/workflows/watch-nia.yml) runs this every day at 09:00 Nepal time (or on demand from the Actions tab). When a new report passes, it pushes a branch and opens a pull request that changes only the manifest, so a person reviews every new source before it is used. Run it locally with:
+
+```powershell
+python ingestion/watch.py
+```
+
+For the workflow to open pull requests, enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in the repository. GitHub pauses scheduled workflows after 60 days without repository activity.
+
 ## Configuration
 
 `.env.example` documents all supported variables. The server reads **exported environment variables**, not `.env` files automatically. Defaults are loopback-only API `127.0.0.1:8080`, database `../data/bimalens.db` relative to `backend/`, frontend origin `http://127.0.0.1:5173`, and a 25% absolute growth flag threshold.
@@ -145,25 +163,26 @@ Observed results on 27 November 2026:
 
 | Check | Result |
 | --- | --- |
-| Python ingestion tests | 12 passed |
+| Python ingestion and watcher tests | 21 passed |
 | Go tests | All analytics, store, API and analyst packages passed |
 | Frontend formatting tests | 7 passed |
 | Go executable builds | Passed |
 | TypeScript and Vite production build | Passed |
 | Repeat import | 9 sources / 630 facts after each import; no duplicate facts |
 | Independent workbook-to-live-API evaluation | 20 / 20 passed |
+| Live watcher run against the NIA listing | No new report found; with Ashwin removed from a copy of the manifest, it rediscovered Ashwin and rebuilt an entry with the same hash, period, worksheet and size |
 | Browser checks | Overview, insurer search, insurer profile, market structure, evidence dialog, flags, periods, sources, deterministic analyst, empty micro-life scope and mobile layout checked |
 
 The evaluation reads original workbook cells independently and compares their values/formulas to the live API. Its 20 questions are in `evaluation/questions.json`. This is a deterministic data/API evaluation, **not a measured live-model accuracy score**. Synthetic records exist only inside tests.
 
 ## How I used AI tools
 
-The brief allows AI coding tools, so here is how they were used. The first version was built with OpenAI Codex, working from the specification in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md). Claude Code was then used to simplify the code, harden the analyst, and add the insurer profile and market structure features. Every figure the app shows is checked against the original workbooks by `scripts/evaluate.py`, and the commit history records each step.
+The brief allows AI coding tools, so here is how they were used. The first version was built with OpenAI Codex, working from the specification in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md). Claude Code was then used to simplify the code, harden the analyst, and add the insurer profile, market structure and report watcher features. Every figure the app shows is checked against the original workbooks by `scripts/evaluate.py`, and the commit history records each step.
 
 ## Structure and tradeoffs
 
 ```text
-ingestion/             Pinned source acquisition, explicit workbook adapter, tests
+ingestion/             Pinned source acquisition, explicit workbook adapter, report watcher, tests
 backend/cmd/           Server and transactional import CLI
 backend/internal/      Domain, SQLite store/migration, analytics, API, analyst
 frontend/src/          Public landing page, React research workspace and source dialogs
