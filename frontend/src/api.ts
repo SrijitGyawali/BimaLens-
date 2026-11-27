@@ -79,6 +79,21 @@ export type Status = {
   agent_enabled: boolean
   warnings: string[]
 }
+export type StructurePoint = { period: Period; hhi: Metric; top_three_share: Metric; renewal_share: Metric; leaders: string[] }
+export type Structure = { points: StructurePoint[]; warnings: string[] }
+export type ProfilePoint = {
+  period: Period
+  rank: number | null
+  premium: Metric
+  first_year_premium: Metric
+  renewal_premium: Metric
+  renewal_share: Metric
+  policies_issued: Metric
+  market_share: Metric
+  growth: Metric
+  share_change: Metric
+}
+export type Profile = { id: string; name: string; insurer_count: number; points: ProfilePoint[]; warnings: string[] }
 export type Answer = { mode: 'deterministic' | 'ai'; answer: string; source_ids: string[]; warnings: string[]; tools_used?: string[] }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -1,23 +1,26 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowUpRight, BarChart3, CalendarDays, ChevronDown, Files, LayoutGrid, ScanLine } from 'lucide-react'
+import { Activity, ArrowUpRight, BarChart3, CalendarDays, ChevronDown, Files, LayoutGrid, PieChart, ScanLine } from 'lucide-react'
 import { useResource } from './api'
 import type { Period, Scope, Status } from './api'
 import { SourceDialog, State } from './components'
 import { periodLabel, scopeName } from './format'
-import { Analyst, Changes, Insurers, Overview, Sources } from './pages'
+import { Analyst, Changes, InsurerProfile, Insurers, Overview, Sources, Structure } from './pages'
 import { Brand, Landing } from './Landing'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
   { id: 'insurers', label: 'Insurers', icon: BarChart3 },
   { id: 'changes', label: 'Market changes', icon: Activity },
+  { id: 'structure', label: 'Market structure', icon: PieChart },
   { id: 'analyst', label: 'Analyst', icon: ScanLine },
   { id: 'sources', label: 'Sources', icon: Files },
 ] as const
 type Page = typeof navigation[number]['id']
+type Route = Page | 'home' | `insurer/${string}`
 
-function currentPage(): Page | 'home' {
+function currentPage(): Route {
   const route = window.location.hash.slice(1)
+  if (/^insurer\/[a-z0-9-]+$/.test(route)) return route as Route
   return navigation.some(item => item.id === route) ? route as Page : 'home'
 }
 
@@ -43,7 +46,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onRoute)
   }, [])
   useEffect(() => {
-    document.title = page === 'home' ? 'BimaLens — Nepal’s insurance market, in focus' : `${navigation.find(item => item.id === page)?.label} | BimaLens`
+    document.title = page === 'home' ? 'BimaLens — Nepal’s insurance market, in focus' : `${navigation.find(item => item.id === page)?.label ?? 'Insurer profile'} | BimaLens`
   }, [page])
   const [scope, setScope] = useState<Scope>(saved('scope') === 'micro_life' ? 'micro_life' : 'life')
   const [selected, setSelected] = useState(() => saved('period:' + scope))
@@ -56,6 +59,8 @@ export default function App() {
   const status = statusResult.status === 'ready' ? statusResult.data : undefined
   const query = new URLSearchParams({ scope, ...(period ? { period } : {}) }).toString()
   const props = { query, open: setSource }
+  const insurer = page.startsWith('insurer/') ? page.slice('insurer/'.length) : ''
+  const active = insurer ? 'insurers' : page
 
   if (page === 'home') return <Landing />
 
@@ -69,7 +74,7 @@ export default function App() {
       <span className="workspace-label">The research desk</span>
       <nav aria-label="Workspace">
         {navigation.map(({ id, label, icon: Icon }) =>
-          <a href={'#' + id} key={id} className={page === id ? 'nav-link active' : 'nav-link'} aria-current={page === id ? 'page' : undefined}>
+          <a href={'#' + id} key={id} className={active === id ? 'nav-link active' : 'nav-link'} aria-current={page === id ? 'page' : undefined}>
             <Icon size={18} /> <span>{label}</span>
           </a>)}
       </nav>
@@ -107,6 +112,8 @@ export default function App() {
           {page === 'overview' && <Overview {...props} scope={scope} />}
           {page === 'insurers' && <Insurers {...props} />}
           {page === 'changes' && <Changes {...props} />}
+          {page === 'structure' && <Structure scope={scope} period={period} open={setSource} />}
+          {insurer && <InsurerProfile key={insurer + scope} id={insurer} scope={scope} period={period} open={setSource} />}
           {page === 'analyst' && <Analyst key={query} {...props} period={period} scope={scope} status={status} />}
         </>}
         {page === 'sources' && statusResult.status === 'ready' && <Sources status={statusResult.data} open={setSource} />}

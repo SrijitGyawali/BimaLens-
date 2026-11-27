@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { AlertCircle, ArrowDownRight, ArrowUpRight, Database, ExternalLink, FileText, X } from 'lucide-react'
 import { useResource } from './api'
-import type { Fact, Metric, Source, TrendPoint } from './api'
-import { humanize, metricValue, npr, periodLabel, periodName, shortNpr } from './format'
+import type { Fact, Metric, Period, Source, TrendPoint } from './api'
+import { humanize, metricValue, npr, periodLabel, periodShort, shortNpr } from './format'
+import type { ValueFormat } from './format'
 
 export type OpenSource = (id: string) => void
 
@@ -36,7 +37,7 @@ export function Evidence({ ids, open }: { ids?: string[]; open: OpenSource }) {
 }
 
 export function Value({ metric, format, open, directional = false }: {
-  metric?: Metric; format: 'npr' | 'pct' | 'pp'; open: OpenSource; directional?: boolean
+  metric?: Metric; format: ValueFormat; open: OpenSource; directional?: boolean
 }) {
   const available = metric?.status === 'available' && metric.value !== null
   const direction = available && directional ? Math.sign(Number(metric.value)) : 0
@@ -50,38 +51,53 @@ export function Value({ metric, format, open, directional = false }: {
   </div>
 }
 
-export function Trend({ points, open }: { points: TrendPoint[]; open: OpenSource }) {
-  const values = points.map(({ premium }) => premium.status === 'available' && premium.value !== null ? Number(premium.value) : null)
+export type Bar = { period: Period; metric: Metric }
+
+// Bars draws one metric across periods, with an accessible data table underneath.
+export function Bars({ title, subtitle, bars, format, open, empty }: {
+  title: string; subtitle: string; bars: Bar[]; format: ValueFormat; open: OpenSource; empty: string
+}) {
+  const values = bars.map(({ metric }) => metric.status === 'available' && metric.value !== null ? Number(metric.value) : null)
   const available = values.filter((value): value is number => value !== null)
   const max = available.length ? Math.max(...available, 0) : 0
   const min = available.length ? Math.min(...available, 0) : 0
   const range = max - min || 1
+  const scale = (value: number) => format === 'npr' ? shortNpr(value) : metricValue({ value, unit: '', status: 'available', source_ids: [] }, format)
   return <section className="panel trend-panel">
-    <div className="panel-heading"><h2>Monthly premium</h2><p>Reported monthly gross premium · NPR</p></div>
-    {!available.length ? <State type="empty">Comparable monthly premiums are unavailable for this scope.</State> :
-      <div className="trend-chart" aria-label="Monthly premium chart">
-        <div className="trend-scale" aria-hidden="true"><span>{shortNpr(max)}</span><span>{shortNpr(min)}</span></div>
+    <div className="panel-heading"><h2>{title}</h2><p>{subtitle}</p></div>
+    {!available.length ? <State type="empty">{empty}</State> :
+      <div className="trend-chart" aria-label={title + ' chart'}>
+        <div className="trend-scale" aria-hidden="true"><span>{scale(max)}</span><span>{scale(min)}</span></div>
         <div className="trend-columns">
-          {points.map(({ period, premium }, index) => {
+          {bars.map(({ period, metric }, index) => {
             const value = values[index]
             const magnitude = value === null ? 0 : Math.abs(value) / range * 100
             const bottom = value === null || value >= 0 ? -min / range * 100 : (value - min) / range * 100
             return <div className="trend-column" key={period.id}>
-              <div className="trend-track" aria-hidden="true" title={periodLabel(period) + ' · ' + metricValue(premium, 'npr')}>
+              <div className="trend-track" aria-hidden="true" title={periodLabel(period) + ' · ' + metricValue(metric, format)}>
                 {value !== null && <span className={'trend-bar' + (value < 0 ? ' negative' : '')} style={{ height: magnitude + '%', bottom: bottom + '%', minHeight: value === 0 ? 2 : undefined }} />}
               </div>
-              <span title={periodLabel(period)}>{periodName(period).slice(0, 3)}</span>
+              <span title={periodLabel(period)}>{periodShort(period)}</span>
             </div>
           })}
         </div>
       </div>}
-    {!!points.length && <details className="trend-data"><summary>View period data</summary><div className="table-scroll">
-      <table><thead><tr><th scope="col">Period</th><th scope="col">Monthly gross premium</th></tr></thead>
-        <tbody>{points.map(point => <tr key={point.period.id}><th scope="row">{periodLabel(point.period)}</th>
-          <td><Value metric={point.premium} format="npr" open={open} /></td></tr>)}</tbody>
+    {!!bars.length && <details className="trend-data"><summary>View period data</summary><div className="table-scroll">
+      <table><thead><tr><th scope="col">Period</th><th scope="col">{title}</th></tr></thead>
+        <tbody>{bars.map(bar => <tr key={bar.period.id}><th scope="row">{periodLabel(bar.period)}</th>
+          <td><Value metric={bar.metric} format={format} open={open} /></td></tr>)}</tbody>
       </table>
     </div></details>}
   </section>
+}
+
+export function Trend({ points, open }: { points: TrendPoint[]; open: OpenSource }) {
+  return <Bars title="Monthly premium" subtitle="Reported monthly gross premium · NPR" format="npr" open={open}
+    bars={points.map(point => ({ period: point.period, metric: point.premium }))} empty="Monthly premiums are unavailable for this scope." />
+}
+
+export function InsurerLink({ id, name }: { id: string; name: string }) {
+  return <a className="insurer-link" href={'#insurer/' + encodeURIComponent(id)}>{name}</a>
 }
 
 export function SourceLink({ source }: { source: Source }) {

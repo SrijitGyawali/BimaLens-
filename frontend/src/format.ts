@@ -1,6 +1,8 @@
 import type { Metric, Period, Scope } from './api'
 
 const monthNames = ['Shrawan', 'Bhadra', 'Ashwin', 'Kartik', 'Mangsir', 'Poush', 'Magh', 'Falgun', 'Chaitra', 'Baisakh', 'Jestha', 'Ashadh']
+// Distinct short labels: Ashwin and Ashadh would both shorten to "Ash".
+const shortMonthNames = ['Shr', 'Bhd', 'Asw', 'Kar', 'Man', 'Pou', 'Mag', 'Fal', 'Cha', 'Bai', 'Jes', 'Asd']
 const exactNumber = new Intl.NumberFormat('en-IN')
 const ratioNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 
@@ -8,6 +10,10 @@ export const scopeName: Record<Scope, string> = { life: 'Life insurance', micro_
 
 export function periodName(period: Period): string {
   return monthNames[period.month_bs - 1] || period.original_label
+}
+
+export function periodShort(period: Period): string {
+  return shortMonthNames[period.month_bs - 1] || period.original_label
 }
 
 export function periodLabel(period: Period): string {
@@ -19,10 +25,13 @@ export function npr(value: string | number): string {
   catch { return 'NPR ' + value }
 }
 
-export function metricValue(metric: Metric | undefined, format: 'npr' | 'pct' | 'pp'): string {
+export type ValueFormat = 'npr' | 'pct' | 'pp' | 'index'
+
+export function metricValue(metric: Metric | undefined, format: ValueFormat): string {
   if (!metric || metric.status !== 'available' || metric.value === null) return 'Unavailable'
   if (format === 'npr') return npr(metric.value)
   const value = Number(metric.value)
+  if (format === 'index') return exactNumber.format(Math.round(value))
   const prefix = format === 'pp' && value > 0 ? '+' : ''
   return prefix + ratioNumber.format(value) + (format === 'pp' ? ' pp' : '%')
 }

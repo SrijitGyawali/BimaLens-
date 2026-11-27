@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, ChartNoAxesColumn, FileText, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChartNoAxesColumn, FileText, Search } from 'lucide-react'
 import { request, useResource } from './api'
-import type { Answer, Change, Insurer, Overview as OverviewData, Period, Scope, Source, Status, TrendPoint } from './api'
-import { Evidence, PageHeading, SourceLink, State, Trend, Value, Warnings } from './components'
+import type { Answer, Change, Insurer, Overview as OverviewData, Period, Profile, Scope, Source, Status, Structure as StructureData, TrendPoint } from './api'
+import { Bars, Evidence, InsurerLink, PageHeading, SourceLink, State, Trend, Value, Warnings } from './components'
 import type { OpenSource } from './components'
-import { metricSort, periodLabel, scopeName } from './format'
+import { metricSort, metricValue, periodLabel, scopeName } from './format'
 
 type PageProps = { query: string; open: OpenSource }
 
@@ -51,7 +51,7 @@ export function Overview({ query, scope, open }: PageProps & { scope: Scope }) {
       </div>
       {!!ranked.length && <section className="panel ranking"><div className="panel-heading"><h2>Leading insurers by market share</h2></div>
         <div className="table-scroll"><table><thead><tr><th scope="col">Insurer</th><th scope="col">Reported premium</th><th scope="col">Market share</th></tr></thead>
-          <tbody>{ranked.map(row => <tr key={row.id}><th scope="row">{row.name}</th><td><Value metric={row.premium} format="npr" open={open} /></td>
+          <tbody>{ranked.map(row => <tr key={row.id}><th scope="row"><InsurerLink id={row.id} name={row.name} /></th><td><Value metric={row.premium} format="npr" open={open} /></td>
             <td><Value metric={row.market_share} format="pct" open={open} /></td></tr>)}</tbody></table></div>
       </section>}
     </>)}
@@ -69,7 +69,7 @@ export function Insurers({ query, open }: PageProps) {
   const rows = all.filter(row => row.name.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => metricSort(a[sort], b[sort], sort === 'premium') || a.name.localeCompare(b.name))
   return <>
-    <PageHeading title="Insurers">Compare reported premium, share and monthly growth for the selected scope.</PageHeading>
+    <PageHeading title="Insurers">Compare reported premium, share and monthly growth for the selected scope. Select an insurer to open its profile.</PageHeading>
     {response.status === 'loading' && <State type="loading">Loading insurer data…</State>}
     {response.status === 'error' && <State type="error" retry={retry}>{response.message}</State>}
     {response.status === 'ready' && <><Warnings warnings={response.data.warnings} />
@@ -81,7 +81,7 @@ export function Insurers({ query, open }: PageProps) {
         <p className="result-count" aria-live="polite">{rows.length} of {all.length} insurers</p>
         {!rows.length ? <State type="empty">No insurers match your search.</State> : <div className="table-scroll"><table>
           <thead><tr><th scope="col">Insurer</th>{Object.entries(sorts).map(([key, label]) => <th key={key} scope="col" aria-sort={key === sort ? 'descending' : undefined}>{label}</th>)}</tr></thead>
-          <tbody>{rows.map(row => <tr key={row.id}><th scope="row">{row.name}</th>
+          <tbody>{rows.map(row => <tr key={row.id}><th scope="row"><InsurerLink id={row.id} name={row.name} /></th>
             <td><Value metric={row.premium} format="npr" open={open} /></td><td><Value metric={row.market_share} format="pct" open={open} /></td>
             <td><Value metric={row.growth} format="pct" open={open} directional /></td><td><Value metric={row.share_change} format="pp" open={open} directional /></td>
           </tr>)}</tbody>
@@ -121,7 +121,7 @@ export function Changes({ query, open }: PageProps) {
             <label><input type="checkbox" checked={flaggedOnly} onChange={event => setFlaggedOnly(event.target.checked)} /> Flagged only</label></div>
           {!rows.length ? <State type="empty">No insurer met the flag threshold for this period.</State> : <div className="table-scroll"><table>
             <thead><tr>{['Insurer', 'Previous monthly', 'Current monthly', 'Monthly growth', 'Share change', 'Rule flag'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-            <tbody>{rows.map(row => <tr key={row.id}><th scope="row">{row.name}</th>
+            <tbody>{rows.map(row => <tr key={row.id}><th scope="row"><InsurerLink id={row.id} name={row.name} /></th>
               <td><Value metric={row.previous} format="npr" open={open} /></td><td><Value metric={row.current} format="npr" open={open} /></td>
               <td><Value metric={row.growth} format="pct" open={open} directional /></td><td><Value metric={row.share_change} format="pp" open={open} directional /></td>
               <td>{row.flagged ? <span className="flag">Flagged</span> : '—'}</td></tr>)}</tbody>
@@ -180,6 +180,89 @@ export function Analyst({ query, open, period, scope, status }: PageProps & { pe
         <Evidence ids={[...(overview.data.premium.source_ids ?? []), ...(overview.data.growth.source_ids ?? [])]} open={open} />
         <Warnings warnings={overview.data.warnings} /></div> : <State type="empty">Import an official report to generate a period summary.</State>)}
     </section>}
+  </>
+}
+
+// Pick the point for the selected filter period, falling back to the latest report.
+function selectedPoint<T extends { period: Period }>(points: T[], period: string): T | undefined {
+  return points.find(point => point.period.id === period) ?? points.at(-1)
+}
+
+export function Structure({ scope, period, open }: { scope: Scope; period: string; open: OpenSource }) {
+  const [response, retry] = useResource<StructureData>('/market/structure?scope=' + scope)
+  const points = response.status === 'ready' ? response.data.points ?? [] : []
+  const point = selectedPoint(points, period)
+  return <>
+    <PageHeading title="Market structure">How concentrated premium is among insurers, and how much of it comes from renewals.</PageHeading>
+    {response.status === 'loading' && <State type="loading">Loading market structure…</State>}
+    {response.status === 'error' && <State type="error" retry={retry}>{response.message}</State>}
+    {response.status === 'ready' && (!point ? <State type="empty">Import an official report to view market structure.</State> : <>
+      <div className="kpis">
+        <article className="panel kpi"><h2>Concentration (HHI)</h2><Value metric={point.hhi} format="index" open={open} />
+          <p>{periodLabel(point.period)} · scale 0 to 10,000</p></article>
+        <article className="panel kpi"><h2>Top three insurers’ share</h2><Value metric={point.top_three_share} format="pct" open={open} />
+          <p>{point.leaders.length ? point.leaders.join(', ') : point.top_three_share.reason}</p></article>
+        <article className="panel kpi"><h2>Renewal share of premium</h2><Value metric={point.renewal_share} format="pct" open={open} />
+          <p>Renewal premium ÷ total premium</p></article>
+      </div>
+      <Warnings warnings={response.data.warnings} />
+      <div className="structure-grid">
+        <Bars title="Concentration (HHI)" subtitle="Sum of squared gross premium shares" format="index" open={open} empty="HHI needs a share for every insurer."
+          bars={points.map(item => ({ period: item.period, metric: item.hhi }))} />
+        <Bars title="Top three share" subtitle="Gross premium held by the three largest insurers" format="pct" open={open} empty="Top-three share is unavailable."
+          bars={points.map(item => ({ period: item.period, metric: item.top_three_share }))} />
+        <Bars title="Renewal share" subtitle="Gross premium from renewing policies" format="pct" open={open} empty="Renewal share is unavailable."
+          bars={points.map(item => ({ period: item.period, metric: item.renewal_share }))} />
+      </div>
+      <section className="panel brief method-note">
+        <div className="panel-heading"><h2>How to read these measures</h2></div>
+        <p><strong>HHI</strong> adds up the square of every insurer’s market share. One insurer with the whole market scores 10,000; fourteen equal insurers would score about 714. Higher means premium is concentrated in fewer companies. For reference, the 2023 US merger guidelines treat markets above 1,800 as highly concentrated.</p>
+        <p><strong>Renewal share</strong> shows how much premium comes from existing policies rather than first-year premium. These measures describe the reported data; they do not explain why the market changed.</p>
+      </section>
+    </>)}
+  </>
+}
+
+export function InsurerProfile({ id, scope, period, open }: { id: string; scope: Scope; period: string; open: OpenSource }) {
+  const [response, retry] = useResource<Profile>('/insurers/' + encodeURIComponent(id) + '?scope=' + scope)
+  const profile = response.status === 'ready' ? response.data : undefined
+  const point = profile ? selectedPoint(profile.points ?? [], period) : undefined
+  return <>
+    <a className="back-link" href="#insurers"><ArrowLeft size={15} /> All insurers</a>
+    <PageHeading title={profile?.name ?? 'Insurer profile'}>Premium, market share and premium mix across every imported report.</PageHeading>
+    {response.status === 'loading' && <State type="loading">Loading insurer profile…</State>}
+    {response.status === 'error' && <State type="error" retry={retry}>{response.message}</State>}
+    {profile && (!point ? <State type="empty">No reports include this insurer.</State> : <>
+      <div className="kpis">
+        <article className="panel kpi"><h2>Rank by premium</h2><strong>{point.rank ? `#${point.rank} of ${profile.insurer_count}` : 'Unavailable'}</strong>
+          <p>{periodLabel(point.period)}</p></article>
+        <article className="panel kpi"><h2>Market share</h2><Value metric={point.market_share} format="pct" open={open} />
+          <p>Change from previous month: {metricValue(point.share_change, 'pp')}</p></article>
+        <article className="panel kpi"><h2>Monthly gross premium</h2><Value metric={point.premium} format="npr" open={open} />
+          <p>Growth from previous month: {metricValue(point.growth, 'pct')}</p></article>
+      </div>
+      <Warnings warnings={profile.warnings} />
+      <div className="structure-grid two">
+        <Bars title="Monthly premium" subtitle="Reported monthly gross premium · NPR" format="npr" open={open} empty="Premium is unavailable."
+          bars={profile.points.map(item => ({ period: item.period, metric: item.premium }))} />
+        <Bars title="Market share" subtitle="Share of the conventional life subtotal" format="pct" open={open} empty="Market share is unavailable."
+          bars={profile.points.map(item => ({ period: item.period, metric: item.market_share }))} />
+      </div>
+      <section className="panel">
+        <div className="panel-heading"><h2>Report history</h2><p>Each value links to the workbook it came from.</p></div>
+        <div className="table-scroll"><table>
+          <thead><tr>{['Period', 'Rank', 'Gross premium', 'Share', 'Share change', 'Growth', 'First-year premium', 'Renewal premium', 'Renewal share', 'Policies issued'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{[...profile.points].reverse().map(row => <tr key={row.period.id}><th scope="row">{periodLabel(row.period)}</th>
+            <td>{row.rank ?? '—'}</td>
+            <td><Value metric={row.premium} format="npr" open={open} /></td><td><Value metric={row.market_share} format="pct" open={open} /></td>
+            <td><Value metric={row.share_change} format="pp" open={open} directional /></td><td><Value metric={row.growth} format="pct" open={open} directional /></td>
+            <td><Value metric={row.first_year_premium} format="npr" open={open} /></td><td><Value metric={row.renewal_premium} format="npr" open={open} /></td>
+            <td><Value metric={row.renewal_share} format="pct" open={open} /></td>
+            <td>{row.policies_issued.status === 'available' && row.policies_issued.value !== null ? BigInt(row.policies_issued.value).toLocaleString('en-IN') : 'Unavailable'}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>
+    </>)}
   </>
 }
 
