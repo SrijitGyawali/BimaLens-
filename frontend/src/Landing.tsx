@@ -1,8 +1,10 @@
+import { useRef } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useResource } from './api'
 import type { Overview, Status } from './api'
 import { metricValue, periodLabel, shortNpr } from './format'
 import { State } from './components'
+import { gsap, revealOnScroll, useMotion } from './motion'
 
 export function Brand() {
   return <a className="brand" href="#home" aria-label="BimaLens home"><span className="lens-mark" aria-hidden="true" /><span>Bima<span className="brand-light">Lens</span><span className="brand-period">.</span></span></a>
@@ -14,14 +16,24 @@ export function Landing() {
   const data = market.status === 'ready' ? market.data : undefined
   const premium = data?.premium
   const hasPremium = premium?.status === 'available' && premium.value !== null
-  return <div className="landing" id="home">
+  const root = useRef<HTMLDivElement>(null)
+  useMotion(root, scope => {
+    // Headline lines rise out of their masks, then the supporting copy and the market card follow.
+    gsap.timeline({ defaults: { ease: 'power3.out' } })
+      .from('.hero-line > span', { yPercent: 115, duration: 1, stagger: 0.12 })
+      .from('.hero-kicker > span, .hero-copy > *', { y: 18, opacity: 0, duration: 0.6, stagger: 0.07 }, '-=0.55')
+      .from('.market-preview', { y: 26, scale: 0.97, opacity: 0, duration: 0.75 }, '<0.1')
+      .from('.site-header, .hero-foot', { opacity: 0, duration: 0.6 }, '<')
+    revealOnScroll('.section-label, .section-intro, .feature-row, .approach-layout, .method-steps li, .coverage-section > div, .closing-section > *, .site-footer > div', scope)
+  }, [])
+  return <div className="landing" id="home" ref={root}>
     <a href="#intro" className="skip-link">Skip to content</a>
     <div className="landing-paper">
       <header className="site-header"><Brand /><nav aria-label="Main navigation"><a href="#explore">The platform</a><a href="#method">Our approach</a><a className="nav-cta" href="#overview">Open research desk <ArrowUpRight size={16} /></a></nav></header>
       <main>
         <section className="hero" id="intro">
           <div className="hero-kicker"><span>Insurance intelligence, rooted in Nepal.</span><span>Independent research platform</span></div>
-          <h1><span>INSURANCE,</span><br />IN FOCUS<span className="accent-dot">.</span></h1>
+          <h1><span className="hero-line"><span className="hero-accent">INSURANCE,</span></span><span className="hero-line"><span>IN FOCUS<span className="accent-dot">.</span></span></span></h1>
           <div className="hero-bottom">
             <div className="hero-copy"><p>Nepal’s insurance market.<br />A clearer picture.</p><p>BimaLens turns official insurance reports into a place to explore premiums, compare insurers, and understand what changed. Every figure has a source you can inspect.</p><a className="round-link" href="#overview"><span>Explore the data</span><span className="arrow-circle"><ArrowUpRight size={23} /></span></a></div>
             <article className="market-preview" aria-label="Latest imported life insurance snapshot">

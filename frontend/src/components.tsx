@@ -75,7 +75,7 @@ export function Bars({ title, subtitle, bars, format, open, empty }: {
             const bottom = value === null || value >= 0 ? -min / range * 100 : (value - min) / range * 100
             return <div className="trend-column" key={period.id}>
               <div className="trend-track" aria-hidden="true" title={periodLabel(period) + ' · ' + metricValue(metric, format)}>
-                {value !== null && <span className={'trend-bar' + (value < 0 ? ' negative' : '')} style={{ height: magnitude + '%', bottom: bottom + '%', minHeight: value === 0 ? 2 : undefined }} />}
+                {value !== null && <span className={'trend-bar' + (value < 0 ? ' negative' : '')} style={{ height: magnitude + '%', bottom: bottom + '%', minHeight: value === 0 ? 2 : undefined, animationDelay: index * 45 + 'ms' }} />}
               </div>
               <span title={periodLabel(period)}>{periodShort(period)}</span>
             </div>

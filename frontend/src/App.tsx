@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Activity, ArrowUpRight, BarChart3, CalendarDays, ChevronDown, Files, LayoutGrid, PieChart, ScanLine } from 'lucide-react'
 import { useResource } from './api'
 import type { Period, Scope, Status } from './api'
@@ -6,6 +6,7 @@ import { SourceDialog, State } from './components'
 import { periodLabel, scopeName } from './format'
 import { Analyst, Changes, InsurerProfile, Insurers, Overview, Sources, Structure } from './pages'
 import { Brand, Landing } from './Landing'
+import { gsap, useMotion } from './motion'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
@@ -40,7 +41,8 @@ export default function App() {
     const onRoute = () => {
       if (window.location.hash === '#content') return
       const next = currentPage()
-      setPage(previous => { if (previous !== next || next !== 'home') window.scrollTo(0, 0); return next })
+      // Jump to the top instantly when the page changes; in-page anchors on the landing page scroll smoothly.
+      setPage(previous => { if (previous !== next || next !== 'home') window.scrollTo({ top: 0, behavior: 'instant' }); return next })
     }
     window.addEventListener('hashchange', onRoute)
     return () => window.removeEventListener('hashchange', onRoute)
@@ -59,6 +61,9 @@ export default function App() {
   const status = statusResult.status === 'ready' ? statusResult.data : undefined
   const query = new URLSearchParams({ scope, ...(period ? { period } : {}) }).toString()
   const props = { query, open: setSource }
+  const content = useRef<HTMLElement>(null)
+  // Each workspace page fades and lifts in when you switch to it.
+  useMotion(content, root => { gsap.from(root, { opacity: 0, y: 14, duration: 0.45, ease: 'power2.out', clearProps: 'opacity,transform' }) }, [page])
   const insurer = page.startsWith('insurer/') ? page.slice('insurer/'.length) : ''
   const active = insurer ? 'insurers' : page
 
@@ -105,7 +110,7 @@ export default function App() {
           </label>
         </div>
       </header>
-      <main id="content" className="content" tabIndex={-1}>
+      <main id="content" className="content" tabIndex={-1} ref={content}>
         {page !== 'sources' && periodsResult.status === 'error' && <State type="error" retry={retryPeriods}>{periodsResult.message}</State>}
         {page !== 'sources' && periodsResult.status === 'loading' && <State type="loading">Loading reporting periods…</State>}
         {periodsResult.status === 'ready' && <>
