@@ -111,6 +111,35 @@ def write_json(path, data):
         name.unlink(missing_ok=True)
 
 
+def open_listing():
+    """Check robots.txt, then return the listing's workbook links, the robots rules and the crawl delay."""
+    robots_body, _ = download(f"{ORIGIN}/robots.txt")
+    rules = RobotFileParser()
+    rules.parse(robots_body.decode("utf-8-sig").splitlines())
+    if not rules.can_fetch(AGENT, LISTING):
+        raise ValueError(f"robots.txt disallows {LISTING}")
+    delay = max(1, rules.crawl_delay(AGENT) or 0)
+    time.sleep(delay)
+    listing, _ = download(LISTING)
+    return discover_links(listing.decode("utf-8-sig")), rules, delay
+
+
+def store_workbook(data, path):
+    """Write downloaded bytes atomically, keeping them only if they form a valid XLSX workbook."""
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        temporary.write(data)
+        temporary_path = Path(temporary.name)
+    try:
+        validate_xlsx(temporary_path)
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def utc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def fetch(manifest, output):
     output.mkdir(parents=True, exist_ok=True)
     prior_reports = {}
@@ -120,15 +149,7 @@ def fetch(manifest, output):
         for prior in saved.get("reports", []):
             identity = (prior.get("sha256"), prior.get("source_url"), prior.get("filename"))
             prior_reports[identity] = prior
-    robots_body, _ = download(f"{ORIGIN}/robots.txt")
-    rules = RobotFileParser()
-    rules.parse(robots_body.decode("utf-8-sig").splitlines())
-    if not rules.can_fetch(AGENT, LISTING):
-        raise ValueError(f"robots.txt disallows {LISTING}")
-    delay = max(1, rules.crawl_delay(AGENT) or 0)
-    time.sleep(delay)
-    listing, _ = download(LISTING)
-    entries = discover_links(listing.decode("utf-8-sig"))
+    entries, rules, delay = open_listing()
     result = []
     for report in manifest["reports"]:
         url = report["source_url"]
@@ -166,20 +187,13 @@ def fetch(manifest, output):
         data, content_type = download(url)
         if sha256(data).hexdigest() != report["sha256"]:
             raise ValueError(f"{url}: downloaded file hash differs from the manifest. Check for an official revision.")
-        with NamedTemporaryFile(dir=output, delete=False) as temporary:
-            temporary.write(data)
-            temporary_path = Path(temporary.name)
-        try:
-            validate_xlsx(temporary_path)
-            temporary_path.replace(path)
-        finally:
-            temporary_path.unlink(missing_ok=True)
+        store_workbook(data, path)
         result.append({
             **report,
             "byte_size": len(data),
             "content_type": content_type,
             "http_status": 200,
-            "retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "retrieved_at": utc_now(),
         })
         print(f"Downloaded {path.name}")
 

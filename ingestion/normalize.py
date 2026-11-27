@@ -62,6 +62,14 @@ MONTHLY_HEADERS = {
     "E": ("कुल बीमाशुल्क", "gross_premium", "lakh NPR", "flow"),
     "F": ("जारी बीमालेखको संख्या", "policies_issued", "count", "flow"),
 }
+# English month spellings seen in (or plausible for) the regulator's listing titles.
+TITLE_MONTHS = {
+    "shrawan": 1, "saun": 1, "bhadra": 2, "bhadau": 2, "ashwin": 3, "ashoj": 3, "asoj": 3,
+    "kartik": 4, "kartika": 4, "mangsir": 5, "mangshir": 5, "poush": 6, "paush": 6, "push": 6,
+    "magh": 7, "falgun": 8, "phalgun": 8, "chaitra": 9, "chait": 9,
+    "baishak": 10, "baishakh": 10, "baisakh": 10, "jestha": 11, "jeth": 11,
+    "ashar": 12, "asar": 12, "ashadh": 12, "asadh": 12,
+}
 SCOPE_WARNING = "Conventional life insurer subtotal includes their micro policies and excludes dedicated micro-life insurers and the foreign employment term life pool."
 
 
@@ -118,6 +126,16 @@ def reviewed_warnings(report):
     ):
         raise ValueError(f"{report.get('filename', 'Report')}: warnings must be a list of nonempty strings")
     return warnings
+
+
+def title_period(title):
+    """Return the period ID named by a listing title such as '...: Ashwin, 2083 (as on ...)', or None."""
+    match = re.search(r":\s*([A-Za-z]+),\s*([0-9]{4})\b", title)
+    if not match or match[1].lower() not in TITLE_MONTHS:
+        return None
+    month = TITLE_MONTHS[match[1].lower()]
+    # Baishakh to Ashar fall in the second BS calendar year of a fiscal year.
+    return f"{int(match[2]) - (month >= 10)}-{month:02}"
 
 
 def extract_report(sheet, source_id):
@@ -202,6 +220,27 @@ def extract_report(sheet, source_id):
     return period, insurers, facts, warnings
 
 
+def read_workbook(path, report_title, source_id):
+    """Validate one official workbook against the reviewed layout and its listing title, and extract its facts.
+
+    Returns (period, insurers, facts, warnings, sheet) where sheet holds the worksheet name and bounds.
+    """
+    validate_xlsx(path)
+    book = load_workbook(path, data_only=True, keep_links=False)
+    try:
+        if len(book.worksheets) != 1:
+            raise ValueError("expected a single reviewed worksheet")
+        worksheet = book.worksheets[0]
+        period, insurers, facts, warnings = extract_report(worksheet, source_id)
+        if title_period(report_title) != period["id"]:
+            raise ValueError(f"listing title and worksheet disagree for {period['original_label']}")
+        return period, insurers, facts, warnings, {"worksheet": worksheet.title, "sheet_dimensions": worksheet.dimensions}
+    except ValueError as error:
+        raise ValueError(f"{path.name} ({book.active.title}): {error}") from error
+    finally:
+        book.close()
+
+
 def normalize(manifest, raw_dir):
     reports = manifest.get("reports")
     if manifest.get("schema_version") != 1 or not isinstance(reports, list) or not reports:
@@ -230,18 +269,7 @@ def normalize(manifest, raw_dir):
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", report["retrieved_at"]):
             raise ValueError(f"{filename}: retrieval timestamp must have RFC3339 UTC format")
         datetime.fromisoformat(report["retrieved_at"])
-        validate_xlsx(path)
-        book = load_workbook(path, data_only=True, keep_links=False)
-        try:
-            if len(book.worksheets) != 1:
-                raise ValueError("expected a single reviewed worksheet")
-            period, report_insurers, facts, warnings = extract_report(book.worksheets[0], expected_hash)
-            if f": {period['original_label'].replace(' ', ', ') }" not in report["report_title"]:
-                raise ValueError(f"listing title and worksheet disagree for {period['original_label']}")
-        except ValueError as error:
-            raise ValueError(f"{filename} ({book.active.title}): {error}") from error
-        finally:
-            book.close()
+        period, report_insurers, facts, warnings, _ = read_workbook(path, report["report_title"], expected_hash)
 
         version_key = (period["id"], report["version"])
         if version_key in versions:
