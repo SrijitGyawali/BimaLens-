@@ -1,203 +1,234 @@
 # BimaLens
 
-**Evidence-backed research for Nepal's life-insurance market.** BimaLens turns the Nepal Insurance Authority's (NIA) official monthly Excel reports into comparable premiums, market shares, concentration measures and insurer histories. Every figure links back to the workbook cell it came from.
+**Evidence-backed research for Nepal's life-insurance market.**
 
-Built for analysts, insurance professionals and researchers. No Kaggle or synthetic data: the dataset is built from nine official NIA workbooks (Magh 2082 to Ashwin 2083, 14 insurers, 630 facts).
+BimaLens turns the Nepal Insurance Authority's (NIA) official monthly Excel reports into one research desk: premiums, market shares, concentration and insurer histories, where every number links back to the exact workbook cell it came from.
 
 ![BimaLens market overview](docs/images/overview.png)
 
-[What the data shows](#what-the-data-shows) · [Features](#features) · [How the data is built](#verified-data) · [Run locally](#run-locally) · [How I used AI](#how-i-used-ai-tools)
+**Contents:** [Overview](#overview) · [Key findings](#key-findings) · [Features](#features) · [Architecture](#architecture) · [How the data is built](#how-the-data-is-built) · [AI analyst](#ai-analyst) · [Report watcher](#report-watcher) · [Getting started](#getting-started) · [Testing](#testing) · [Project structure](#project-structure)
 
-## What the data shows
+---
 
-Calculated by BimaLens from the nine imported reports (conventional life insurers):
+## Overview
 
-- **Nepal Life Insurance had the largest gross premium in all nine months**, with a market share between 24.43% (Ashwin 2083) and 28.83% (Jestha 2083).
-- **The market is concentrated but not dominated by one insurer.** HHI stayed between 1,175 and 1,453, and the top three insurers held 46.4% to 56.7% of premium.
-- **Renewals provide most premium.** Renewal premium was 63.8% to 82.8% of total premium. The lowest month was Ashar, the final month of FY 2082/83, and the highest was Shrawan, the first month of FY 2083/84.
-- **Ashwin 2083 premium was NPR 16,98,06,01,515**, 18.61% above Bhadra.
+| | |
+| --- | --- |
+| **Problem** | NIA publishes insurance figures as separate monthly spreadsheets, in Nepali, with amounts in lakh rupees. Comparing insurers means collecting reports, converting units and lining up fiscal months by hand, and a chart rarely shows where its numbers came from. |
+| **Solution** | BimaLens downloads the official reports, validates them, and turns them into comparable figures that can be traced to their source cell. |
+| **Users** | Insurance analysts, industry professionals and researchers. |
+| **Data** | 9 official NIA workbooks (Magh 2082 to Ashwin 2083), 14 conventional life insurers, 630 facts. No Kaggle or synthetic data. |
 
-These are descriptive comparisons of reported figures. BimaLens does not claim causes or make forecasts.
+## Key findings
 
-## The problem
+Calculated by BimaLens from the nine imported reports:
 
-Nepal's insurance figures are published as separate monthly spreadsheets, in Nepali, with amounts in lakh rupees. Comparing insurers means collecting reports, converting units, lining up fiscal months and checking whether a number is a monthly figure or a year-to-date total. A chart alone does not tell a researcher where its numbers came from.
+- **Nepal Life Insurance led every month.** It had the largest gross premium in all nine reports, with a market share of 24.43% to 28.83%.
+- **The market is concentrated but not dominated.** HHI stayed between 1,175 and 1,453, and the top three insurers held 46.4% to 56.7% of premium.
+- **Renewals provide most premium.** Renewal premium was 63.8% to 82.8% of the total, lowest in Ashar (the last month of the fiscal year) and highest in Shrawan (the first).
+- **Ashwin 2083 premium was NPR 16,98,06,01,515**, up 18.61% from Bhadra.
 
-## What BimaLens solves
-
-BimaLens brings these reports into one research desk. Users can compare premiums and market share, follow one insurer over time, see how concentrated the market is, investigate monthly movements, and open the original report evidence beside each figure. The goal is a repeatable path from an official workbook to a defensible comparison, with gaps and discrepancies visible.
+> These are descriptive comparisons of reported figures. BimaLens does not claim causes or make forecasts.
 
 ## Features
 
-| | |
-|---|---|
+| Insurer profile | Market structure |
+| --- | --- |
 | ![Insurer profile](docs/images/insurer-profile.png) | ![Market structure](docs/images/market-structure.png) |
-| **Insurer profiles**: rank, share, growth and premium mix for each insurer across every report | **Market structure**: concentration (HHI, top-three share) and renewal share over time |
 
-- **Overview**: monthly premium, month-over-month growth, policies issued and a premium history chart with an accessible data table.
-- **Insurers**: search and rank insurers by premium, market share, growth and share change. Each name opens its profile.
-- **Market changes**: largest share gains and losses, plus configurable rule-based flags for large premium changes.
-- **Market structure**: HHI, top-three share and renewal share for every period, with a plain-language guide to reading them.
-- **Sources**: the original workbook link, SHA-256, retrieval date, raw values, units and cell coordinates behind every figure.
-- **AI analyst (optional)**: a tool-calling agent answers questions using seven read-only data tools. It can only pick from claims that Go calculated from the data, so it cannot invent numbers, and the answer shows which tools it used. Without an API key, the app shows a deterministic brief instead.
-- **Reproducible pipeline**: Python downloads and checks the workbooks; Go imports them atomically into SQLite, and running the import twice adds no duplicates.
-- **Report watcher**: a scheduled GitHub Action checks the NIA listing every morning, validates any new monthly report with the same parser as the import, and opens a pull request that adds it to the source manifest. See [Keeping the data current](#keeping-the-data-current).
+| Page | What it shows |
+| --- | --- |
+| **Overview** | Monthly premium, month-over-month growth, policies issued, premium history |
+| **Insurers** | Search and rank insurers by premium, market share, growth and share change |
+| **Insurer profile** | One insurer's rank, share, growth and premium mix across every report |
+| **Market changes** | Largest share gains and losses, plus flags for premium changes of 25% or more |
+| **Market structure** | Concentration (HHI, top-three share) and renewal share over time |
+| **Analyst** | Questions answered by an AI agent using only verified figures |
+| **Sources** | Original workbook link, SHA-256 fingerprint, retrieval date and cell for every figure |
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    A[Official NIA workbooks] --> B[Python acquisition and normalization]
-    B --> C[Canonical JSON with provenance]
-    C --> D[Go transactional importer]
-    D --> E[(SQLite)]
-    E --> F[Go analytics and HTTP API]
-    F --> G[React research desk]
-    F --> H[Optional bounded analyst]
+flowchart TB
+    NIA[("NIA official listing<br/>monthly Excel reports")]
+    W["Report watcher<br/>daily GitHub Action"]
+
+    subgraph ING["1 · Ingestion — Python"]
+        direction LR
+        M["source-manifest.json<br/>pinned URLs + hashes"] --> F["fetch.py<br/>download + verify hash"] --> N["normalize.py<br/>parse · lakh → NPR · reconcile"]
+    end
+
+    subgraph BE["2 · Backend — Go + SQLite"]
+        direction LR
+        I["Importer<br/>atomic, no duplicates"] --> DB[("SQLite<br/>facts + provenance")] --> API["Analytics + REST API<br/>share · growth · HHI"]
+    end
+
+    subgraph APP["3 · Interfaces"]
+        direction LR
+        UI["React research desk<br/>charts · tables · sources"] ~~~ AG["AI analyst<br/>7 read-only tools"]
+    end
+
+    NIA --> ING
+    ING -- "facts.json" --> BE
+    BE -- "REST API" --> APP
+    NIA -. "daily check" .-> W
+    W -. "pull request" .-> ING
+
+    classDef source fill:#241e1a,stroke:#c8a381,stroke-width:2px,color:#f5efe7
+    classDef step fill:#ffffff,stroke:#a64f20,color:#241e1a
+    classDef store fill:#e9dbc9,stroke:#a64f20,color:#241e1a
+    classDef auto fill:#a64f20,stroke:#a64f20,color:#ffffff
+    class NIA source
+    class M,F,N,I,API,UI,AG step
+    class DB store
+    class W auto
+    style ING fill:#faf6f0,stroke:#c8a381,color:#241e1a
+    style BE fill:#faf6f0,stroke:#c8a381,color:#241e1a
+    style APP fill:#faf6f0,stroke:#c8a381,color:#241e1a
 ```
 
-Python handles workbook parsing; Go owns exact calculations and validated responses; SQLite preserves facts and source versions. React presents the comparisons and evidence. The optional analyst uses approved calculations from the API. The application works without an AI key.
+| Layer | Technology | Responsibility |
+| --- | --- | --- |
+| Ingestion | Python, openpyxl | Download official workbooks, verify hashes, parse the Nepali layout, reconcile totals |
+| Backend | Go, Gin, SQLite | Import atomically, calculate shares, growth and HHI exactly, serve a validated REST API |
+| Frontend | React, TypeScript, Vite | Research desk with charts, accessible tables and source evidence |
+| Analyst | OpenAI-compatible LLM | Answers questions by selecting claims that Go calculated (optional) |
+| Automation | GitHub Actions | Daily check for new NIA reports, proposed as pull requests |
 
-## Verified data
+**Design choices:** money is stored as whole rupees (integers, never floats); ratios use exact fractions until display; the app runs fully without an AI key. More detail in [docs/architecture.md](docs/architecture.md).
 
-The source feasibility gate passed on **27 November 2026**. Nine official workbooks cover **Magh 2082 through Ashwin 2083**: six months of FY 2082/83 and three of FY 2083/84. They contain **14 conventional life insurers, 9 official subtotals, and 630 normalized facts**. Ashwin was the newest conventional-life report visible in the listing at retrieval. The dataset is pinned: new reports enter only through a reviewed change to the manifest, which the [report watcher](#keeping-the-data-current) proposes automatically.
+## How the data is built
 
-Monthly first premium, renewal premium, total premium and policies issued are available in all nine reports. Active-policy stock is available in six. The scope includes micro policies sold by conventional life insurers; it excludes dedicated micro-life insurers and the separately reported foreign-employment pool. Shares use the official conventional-life subtotal.
+```text
+NIA listing  →  download  →  verify  →  parse + convert  →  reconcile  →  import
+```
 
-The Ashar monthly total differs materially from the change in its reported FY-to-date totals. BimaLens uses the explicitly reported monthly figures throughout and exposes the discrepancy as a quality warning. No missing values are replaced with zero. Exact AD month boundaries, unique-person coverage, single-premium insurer figures and YoY growth are not inferred.
+1. **Source:** monthly life-insurance workbooks linked from the [NIA industry-data page](https://www.nia.gov.np/insurance-industry-data). Each is pinned in [docs/source-manifest.json](docs/source-manifest.json) with its URL and SHA-256 hash.
+2. **Download and verify:** `fetch.py` respects robots.txt and rejects any file whose hash differs from the manifest.
+3. **Parse and convert:** `normalize.py` checks the Nepali headings and all 14 insurer rows, converts lakh to whole NPR, and records the sheet and cell of every value.
+4. **Reconcile:** insurer rows must add up to the official subtotal (row 20), or the import stops.
+5. **Import:** Go loads the facts into SQLite in one transaction. Running it twice adds nothing.
 
-Acquisition starts at the [official NIA industry-data listing](https://www.nia.gov.np/insurance-industry-data). See the [actual data audit](docs/data-audit.md), [pinned source manifest](docs/source-manifest.json), and [metric definitions](docs/metric-definitions.md). Workbooks, derived records and the SQLite database are ignored by Git because redistribution permission has not been established. A clean clone obtains the same sources using their verified URLs and hashes; no Kaggle or synthetic financial dataset is substituted.
+| Measure | Coverage |
+| --- | --- |
+| First-year, renewal and total premium | All 9 months |
+| Policies issued | All 9 months |
+| Active policies | 6 months (FY 2082/83 reports only) |
 
-## Run locally
+**Data rules**
 
-Tested on Windows with **Go 1.26.5, Node 24.12, Python 3.12**, and PowerShell 7. Go 1.26+ is required by the pinned SQLite dependency; Node 24+ supports the frontend's native TypeScript test imports. No database server or LLM key is needed.
+- Monthly figures come straight from the reported monthly columns, never by subtracting year-to-date totals.
+- Market share uses the official conventional-life subtotal (it excludes dedicated micro-life insurers and the foreign-employment pool).
+- Missing values stay "unavailable", never zero.
+- The Ashar report's monthly total disagrees with its year-to-date totals by about NPR 1.58 billion; the app shows this as a warning.
 
-From the repository root, install dependencies:
+The raw workbooks and database are not committed, because permission to redistribute them has not been established. A clean clone downloads the same files and verifies them by hash. Details: [data audit](docs/data-audit.md) · [metric definitions](docs/metric-definitions.md).
+
+## AI analyst
+
+The analyst answers questions such as *"Which insurer gained the most market share?"* without being able to invent numbers:
+
+1. The question goes to an LLM together with **7 read-only tools**: market overview, trends, insurer comparison, market changes, market structure, insurer profile and source lookup.
+2. Each tool runs the same Go analytics as the dashboard and returns **numbered claims**, such as *"Ashwin 2083 Nepal Life Insurance gross premium share was 24.43%"*, each linked to its source report.
+3. The model replies only with the **IDs of the claims** that answer the question.
+4. Go checks every ID and builds the answer from its own claim text, then shows the sources and the tools used.
+
+Questions about causes, forecasts or investments are refused. There is no SQL access or web browsing. Without an API key, the page shows a calculated market brief instead.
+
+| Variable | Purpose |
+| --- | --- |
+| `LLM_API_KEY` | Provider key; leave empty to disable the analyst |
+| `LLM_BASE_URL` | Any OpenAI-compatible endpoint (OpenAI, Google Gemini and Groq are listed in [.env.example](.env.example)) |
+| `LLM_MODEL` | Model name, e.g. `gpt-4o-mini` |
+
+## Report watcher
+
+NIA publishes a new monthly report roughly every month. [ingestion/watch.py](ingestion/watch.py) finds and checks it automatically:
+
+1. Reads the NIA listing and works out each report's fiscal month from its title.
+2. Picks only reports **newer than the latest imported month**, or a revised file for an existing month.
+3. Validates each one with the same parser as the import (headings, insurer rows, totals, month).
+4. Adds it to the source manifest.
+
+The [watch-nia workflow](.github/workflows/watch-nia.yml) runs this daily at 09:00 Nepal time and opens a **pull request**, so every new source is reviewed before it is used. To let it open pull requests, enable *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*.
+
+## Getting started
+
+**Prerequisites:** Python 3.12, Go 1.26+, Node 24+. No database server or API key is needed.
+
+**1. Install dependencies**
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r ingestion/requirements.txt
 npm --prefix frontend ci
-Push-Location backend
-go mod download
-Pop-Location
+go -C backend mod download
 ```
 
-Acquire, normalize, and import official reports:
+**2. Download and import the official reports**
 
 ```powershell
 .\.venv\Scripts\python.exe ingestion/fetch.py
 .\.venv\Scripts\python.exe ingestion/normalize.py
-Push-Location backend
-go run ./cmd/import --file ../data/staging/facts.json
-Pop-Location
+go -C backend run ./cmd/import --file ../data/staging/facts.json
 ```
 
-Once your Python environment is active, the same import sequence is available as `./scripts/import.ps1`. On macOS/Linux, activate `.venv/bin/activate` and use `python`; `make setup fetch import` is also available.
-
-Start the API in one terminal:
+**3. Start the app** (two terminals)
 
 ```powershell
-cd backend
-go run ./cmd/server
+go -C backend run ./cmd/server
 ```
-
-Start the dashboard in a second terminal from the repository root:
 
 ```powershell
 npm --prefix frontend run dev
 ```
 
-Open **[http://127.0.0.1:5173](http://127.0.0.1:5173)**. The API uses **[http://127.0.0.1:8080/api/v1/health](http://127.0.0.1:8080/api/v1/health)**. Use `127.0.0.1` consistently: CORS permits the configured frontend origin. Stop foreground servers with Ctrl+C. **Restart the API after importing data**, because it loads one consistent snapshot at startup.
+Open **http://127.0.0.1:5173**. Use `127.0.0.1` rather than `localhost`, and restart the API after each import.
 
-If the NIA website is unavailable, manually download the exact files linked in `docs/source-manifest.json` and place them unchanged under `data/raw/`. Then run:
+> On macOS or Linux, activate the virtual environment with `source .venv/bin/activate` and use `python`, or run `make setup fetch import`. If the NIA site is unreachable, see the offline steps in the [data audit](docs/data-audit.md#reproduce-this-audit-locally).
 
-```powershell
-python ingestion/normalize.py --manifest docs/source-manifest.json --raw-dir data/raw --output data/staging/facts.json
-cd backend
-go run ./cmd/import --file ../data/staging/facts.json
-```
+Other settings (port, database path, flag threshold) are listed in [.env.example](.env.example).
 
-The offline normalizer never requires internet access. An empty database displays honest unavailable states. Unknown layouts, hash changes, units, aliases, and unexplained subtotal mismatches fail with diagnostics. For a new source revision, review the new bytes and increment its manifest version; retain prior sources.
-
-## Keeping the data current
-
-NIA publishes one monthly life report roughly every month. [`ingestion/watch.py`](ingestion/watch.py) automates finding and checking it:
-
-1. It reads the official listing (respecting robots.txt) and works out each report's fiscal month from its title, accepting spelling variants such as *Baishak* and *Baishakh*.
-2. It takes only reports **newer than the latest pinned month**, or a new file for a month that is already pinned (an official revision, which gets the next version number). The listing also holds older reports back to 2081; those are outside the dataset and are ignored.
-3. It downloads each candidate, checks it is a real XLSX file, and parses it with the same adapter as the import: headings, all 14 insurer rows, reconciliation to the official subtotal, and agreement between the listing title and the worksheet's month. A changed layout fails loudly instead of entering the data.
-4. It adds the report to `docs/source-manifest.json` and writes a summary with the total premium, policies issued and SHA-256.
-
-[`.github/workflows/watch-nia.yml`](.github/workflows/watch-nia.yml) runs this every day at 09:00 Nepal time (or on demand from the Actions tab). When a new report passes, it pushes a branch and opens a pull request that changes only the manifest, so a person reviews every new source before it is used. Run it locally with:
+## Testing
 
 ```powershell
-python ingestion/watch.py
-```
-
-For the workflow to open pull requests, enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in the repository. GitHub pauses scheduled workflows after 60 days without repository activity.
-
-## Configuration
-
-`.env.example` documents all supported variables. The server reads **exported environment variables**, not `.env` files automatically. Defaults are loopback-only API `127.0.0.1:8080`, database `../data/bimalens.db` relative to `backend/`, frontend origin `http://127.0.0.1:5173`, and a 25% absolute growth flag threshold.
-
-For the optional analyst, export `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in the API terminal. It supports any OpenAI-compatible `/chat/completions` endpoint with function calling. The default is OpenAI (`https://api.openai.com/v1`, `gpt-4o-mini`); `.env.example` also lists Google Gemini and Groq, which offer free API keys. Keep keys out of frontend variables and Git.
-
-The analyst allows five rounds and six tool calls within a bounded deadline. Seven read-only tools expose the market overview, trends, insurer comparison, changes, market structure, a single insurer's profile, and source provenance. Each tool returns numbered claims that Go wrote from the data. The model replies only with the IDs of the claims that answer the question; Go checks every ID and renders the text with its sources, so the model never writes a number itself. There is no model-issued SQL or arbitrary web access. Causes, forecasts and investment recommendations are unsupported. Real-provider operation has **not** been tested with a paid API key; orchestration is covered with a fake HTTP transport.
-
-## Verification
-
-```powershell
-python -m unittest discover -s ingestion/tests -v
-Push-Location backend
-go test -p 1 ./...
-go build ./cmd/server ./cmd/import
-Pop-Location
+python -m unittest discover -s ingestion/tests
+go -C backend test ./...
 npm --prefix frontend test
-npm --prefix frontend run build
-# With the no-key API running and original workbooks present:
-python scripts/evaluate.py
+python scripts/evaluate.py   # needs the API running and the workbooks downloaded
 ```
 
-Observed results on 27 November 2026:
-
-| Check | Result |
+| Check | Result (27 Nov 2026) |
 | --- | --- |
 | Python ingestion and watcher tests | 21 passed |
-| Go tests | All analytics, store, API and analyst packages passed |
+| Go analytics, store, API and analyst tests | All passed |
 | Frontend formatting tests | 7 passed |
-| Go executable builds | Passed |
-| TypeScript and Vite production build | Passed |
-| Repeat import | 9 sources / 630 facts after each import; no duplicate facts |
-| Independent workbook-to-live-API evaluation | 20 / 20 passed |
-| Live watcher run against the NIA listing | No new report found; with Ashwin removed from a copy of the manifest, it rediscovered Ashwin and rebuilt an entry with the same hash, period, worksheet and size |
-| Browser checks | Overview, insurer search, insurer profile, market structure, evidence dialog, flags, periods, sources, deterministic analyst, empty micro-life scope and mobile layout checked |
+| Workbook-to-API evaluation ([20 questions](evaluation/questions.json)) | 20 / 20 passed |
+| Repeat import | Still 9 sources and 630 facts |
 
-The evaluation reads original workbook cells independently and compares their values/formulas to the live API. Its 20 questions are in `evaluation/questions.json`. This is a deterministic data/API evaluation, **not a measured live-model accuracy score**. Synthetic records exist only inside tests.
+The evaluation reads the original workbook cells independently and compares them with the live API. It tests data accuracy, not the accuracy of a live AI model. CI runs the tests on every push.
+
+## Project structure
+
+```text
+ingestion/        Python: fetch, normalize, report watcher, tests
+backend/
+  cmd/            Go entry points: API server and importer
+  internal/       analytics, api, agent (AI analyst), store (SQLite), domain
+frontend/src/     React research desk and landing page
+docs/             Data audit, source manifest, metric definitions, architecture, images
+evaluation/       20 source-grounded evaluation questions
+scripts/          Evaluation and import helpers
+.github/          CI and the daily report watcher
+```
 
 ## How I used AI tools
 
-The brief allows AI coding tools, so here is how they were used. The first version was built with OpenAI Codex, working from the specification in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md). Claude Code was then used to simplify the code, harden the analyst, and add the insurer profile, market structure and report watcher features. Every figure the app shows is checked against the original workbooks by `scripts/evaluate.py`, and the commit history records each step.
+The brief allows AI coding tools. The first version was built with OpenAI Codex from the specification in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md). Claude Code was then used to simplify the code, harden the analyst, and add the insurer profile, market structure and report watcher features. Every figure the app shows is checked against the original workbooks by `scripts/evaluate.py`, and the commit history records each step.
 
-## Structure and tradeoffs
+## Limitations and next steps
 
-```text
-ingestion/             Pinned source acquisition, explicit workbook adapter, report watcher, tests
-backend/cmd/           Server and transactional import CLI
-backend/internal/      Domain, SQLite store/migration, analytics, API, analyst
-frontend/src/          Public landing page, React research workspace and source dialogs
-docs/images/           README screenshots of the running app
-data/raw/              Local immutable originals (ignored)
-data/staging/          Local canonical JSON (ignored)
-docs/                  Source audit, manifest, architecture, metric definitions
-evaluation/            Original source-grounded evaluation questions
-scripts/               Import helper and independent live evaluation
-```
-
-[Architecture details](docs/architecture.md) explain source-version selection, integer money, nullable-total uniqueness, snapshot loading, and the agent boundary. The frontend uses small custom CSS components and a labeled chart with a data table instead of adding a component framework and chart library. This keeps the project easy to explain and run. SQLite, a Python CLI and one Go service provide the required workflow without infrastructure services.
-
-## Demo and roadmap
-
-Use the [demo walkthrough](docs/demo.md). Screenshots of the running app are in `docs/images/`. No hosted deployment is configured yet.
-
-Next work includes dedicated micro-life ingestion, additional reporting frequencies, and a hosted deployment with authentication and rate limits. These are planned extensions, not current features. Reports and derived artifacts remain excluded from Git pending redistribution review.
+- Covers conventional life insurers only; dedicated micro-life and non-life insurers are not yet imported.
+- Growth is month over month; year-over-year needs more history.
+- The AI analyst has been tested with a simulated provider, not yet with a live API key.
+- No hosted deployment yet. Next: a public demo, micro-life ingestion, and a [demo walkthrough](docs/demo.md) video.
