@@ -1,18 +1,46 @@
 # BimaLens
 
-Evidence-backed research for Nepal's life-insurance market. BimaLens turns official Nepal Insurance Authority spreadsheets into comparable monthly premiums, insurer market shares, change flags, and inspectable source evidence.
+**Evidence-backed research for Nepal's life-insurance market.** BimaLens turns the Nepal Insurance Authority's (NIA) official monthly Excel reports into comparable premiums, market shares, concentration measures and insurer histories. Every figure links back to the workbook cell it came from.
 
-Built for analysts, insurance professionals, and researchers.
+Built for analysts, insurance professionals and researchers. No Kaggle or synthetic data: the dataset is built from nine official NIA workbooks (Magh 2082 to Ashwin 2083, 14 insurers, 630 facts).
 
-[Run locally](#run-locally) · [Architecture](#architecture) · [Data sources](#verified-data) · [Verification](#verification)
+![BimaLens market overview](docs/images/overview.png)
+
+[What the data shows](#what-the-data-shows) · [Features](#features) · [How the data is built](#verified-data) · [Run locally](#run-locally) · [How I used AI](#how-i-used-ai-tools)
+
+## What the data shows
+
+Calculated by BimaLens from the nine imported reports (conventional life insurers):
+
+- **Nepal Life Insurance had the largest gross premium in all nine months**, with a market share between 24.43% (Ashwin 2083) and 28.83% (Jestha 2083).
+- **The market is concentrated but not dominated by one insurer.** HHI stayed between 1,175 and 1,453, and the top three insurers held 46.4% to 56.7% of premium.
+- **Renewals provide most premium.** Renewal premium was 63.8% to 82.8% of total premium. The lowest month was Ashar, the final month of FY 2082/83, and the highest was Shrawan, the first month of FY 2083/84.
+- **Ashwin 2083 premium was NPR 16,98,06,01,515**, 18.61% above Bhadra.
+
+These are descriptive comparisons of reported figures. BimaLens does not claim causes or make forecasts.
 
 ## The problem
 
-Nepal’s insurance figures are published across monthly spreadsheets. Comparing insurers means collecting reports, reconciling units and reporting periods, and checking whether a number describes a monthly flow or a year-to-date total. A chart alone does not tell a researcher where its numbers came from.
+Nepal's insurance figures are published as separate monthly spreadsheets, in Nepali, with amounts in lakh rupees. Comparing insurers means collecting reports, converting units, lining up fiscal months and checking whether a number is a monthly figure or a year-to-date total. A chart alone does not tell a researcher where its numbers came from.
 
 ## What BimaLens solves
 
-BimaLens brings these reports into one research desk. Users can compare premiums and market share, investigate monthly movements, and open the original report evidence beside each figure. The goal is a repeatable path from an official workbook to a defensible comparison, with gaps and discrepancies visible.
+BimaLens brings these reports into one research desk. Users can compare premiums and market share, follow one insurer over time, see how concentrated the market is, investigate monthly movements, and open the original report evidence beside each figure. The goal is a repeatable path from an official workbook to a defensible comparison, with gaps and discrepancies visible.
+
+## Features
+
+| | |
+|---|---|
+| ![Insurer profile](docs/images/insurer-profile.png) | ![Market structure](docs/images/market-structure.png) |
+| **Insurer profiles**: rank, share, growth and premium mix for each insurer across every report | **Market structure**: concentration (HHI, top-three share) and renewal share over time |
+
+- **Overview**: monthly premium, month-over-month growth, policies issued and a premium history chart with an accessible data table.
+- **Insurers**: search and rank insurers by premium, market share, growth and share change. Each name opens its profile.
+- **Market changes**: largest share gains and losses, plus configurable rule-based flags for large premium changes.
+- **Market structure**: HHI, top-three share and renewal share for every period, with a plain-language guide to reading them.
+- **Sources**: the original workbook link, SHA-256, retrieval date, raw values, units and cell coordinates behind every figure.
+- **AI analyst (optional)**: a tool-calling agent answers questions using seven read-only data tools. It can only pick from claims that Go calculated from the data, so it cannot invent numbers, and the answer shows which tools it used. Without an API key, the app shows a deterministic brief instead.
+- **Reproducible pipeline**: Python downloads and checks the workbooks; Go imports them atomically into SQLite, and running the import twice adds no duplicates.
 
 ## Architecture
 
@@ -28,16 +56,6 @@ flowchart LR
 ```
 
 Python handles workbook parsing; Go owns exact calculations and validated responses; SQLite preserves facts and source versions. React presents the comparisons and evidence. The optional analyst uses approved calculations from the API. The application works without an AI key.
-
-## Implemented
-
-- Public landing page with a product introduction, live report snapshot, methodology, and dataset coverage. Warm editorial styling inspired by YarshaByte, with self-hosted Montserrat/Poppins and no decorative animation.
-- Overview with monthly premium, comparable MoM growth, reported policy counts, and a historical chart with an accessible data table.
-- Insurer search and ranking by premium, market share, growth, and percentage-point share movement.
-- Largest share gains/losses and configurable rule-based premium-change flags.
-- Source explorer with the original workbook link, SHA-256, retrieval date, raw values, units, and cell coordinates.
-- Reproducible Python ingestion and atomic, idempotent Go/SQLite import.
-- Optional bounded, tool-calling analyst. Without credentials, the dashboard and deterministic brief work normally. The model can select only evidence-backed claims calculated by Go.
 
 ## Verified data
 
@@ -105,9 +123,9 @@ The offline normalizer never requires internet access. An empty database display
 
 `.env.example` documents all supported variables. The server reads **exported environment variables**, not `.env` files automatically. Defaults are loopback-only API `127.0.0.1:8080`, database `../data/bimalens.db` relative to `backend/`, frontend origin `http://127.0.0.1:5173`, and a 25% absolute growth flag threshold.
 
-For the optional analyst, export `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in the API terminal. It supports an OpenAI-compatible `/chat/completions` endpoint with function calling. The default base URL is `https://api.openai.com/v1`; the default model is `gpt-4o-mini`. Keep keys out of frontend variables and Git. Provider access is optional and may incur provider charges when used.
+For the optional analyst, export `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in the API terminal. It supports any OpenAI-compatible `/chat/completions` endpoint with function calling. The default is OpenAI (`https://api.openai.com/v1`, `gpt-4o-mini`); `.env.example` also lists Google Gemini and Groq, which offer free API keys. Keep keys out of frontend variables and Git.
 
-The analyst allows five rounds and six tool calls within a bounded deadline. Read-only tools expose overview, trends, insurer comparison, changes, and source provenance. The model returns approved claim IDs; Go validates the IDs and renders the source-backed text. There is no model-issued SQL or arbitrary web access. Causes, forecasts and investment recommendations are unsupported. Real-provider operation has **not** been tested with a paid API key; orchestration is covered with a fake HTTP transport.
+The analyst allows five rounds and six tool calls within a bounded deadline. Seven read-only tools expose the market overview, trends, insurer comparison, changes, market structure, a single insurer's profile, and source provenance. Each tool returns numbered claims that Go wrote from the data. The model replies only with the IDs of the claims that answer the question; Go checks every ID and renders the text with its sources, so the model never writes a number itself. There is no model-issued SQL or arbitrary web access. Causes, forecasts and investment recommendations are unsupported. Real-provider operation has **not** been tested with a paid API key; orchestration is covered with a fake HTTP transport.
 
 ## Verification
 
@@ -129,14 +147,18 @@ Observed results on 27 November 2026:
 | --- | --- |
 | Python ingestion tests | 12 passed |
 | Go tests | All analytics, store, API and analyst packages passed |
-| Frontend exact-format tests | 5 passed |
+| Frontend formatting tests | 7 passed |
 | Go executable builds | Passed |
 | TypeScript and Vite production build | Passed |
 | Repeat import | 9 sources / 630 facts after each import; no duplicate facts |
 | Independent workbook-to-live-API evaluation | 20 / 20 passed |
-| Browser checks | Overview, insurer search, evidence dialog, flags, periods, sources, deterministic analyst, empty micro-life scope and mobile layout checked |
+| Browser checks | Overview, insurer search, insurer profile, market structure, evidence dialog, flags, periods, sources, deterministic analyst, empty micro-life scope and mobile layout checked |
 
 The evaluation reads original workbook cells independently and compares their values/formulas to the live API. Its 20 questions are in `evaluation/questions.json`. This is a deterministic data/API evaluation, **not a measured live-model accuracy score**. Synthetic records exist only inside tests.
+
+## How I used AI tools
+
+The brief allows AI coding tools, so here is how they were used. The first version was built with OpenAI Codex, working from the specification in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md). Claude Code was then used to simplify the code, harden the analyst, and add the insurer profile and market structure features. Every figure the app shows is checked against the original workbooks by `scripts/evaluate.py`, and the commit history records each step.
 
 ## Structure and tradeoffs
 
@@ -145,6 +167,7 @@ ingestion/             Pinned source acquisition, explicit workbook adapter, tes
 backend/cmd/           Server and transactional import CLI
 backend/internal/      Domain, SQLite store/migration, analytics, API, analyst
 frontend/src/          Public landing page, React research workspace and source dialogs
+docs/images/           README screenshots of the running app
 data/raw/              Local immutable originals (ignored)
 data/staging/          Local canonical JSON (ignored)
 docs/                  Source audit, manifest, architecture, metric definitions
@@ -156,6 +179,6 @@ scripts/               Import helper and independent live evaluation
 
 ## Demo and roadmap
 
-Use the [demo walkthrough](docs/demo.md). Local review screenshots are saved under `docs/screenshots/` and intentionally ignored with other derived artifacts. No hosted deployment is configured.
+Use the [demo walkthrough](docs/demo.md). Screenshots of the running app are in `docs/images/`. No hosted deployment is configured yet.
 
 Next work includes dedicated micro-life ingestion, additional reporting frequencies, and a hosted deployment with authentication and rate limits. These are planned extensions, not current features. Reports and derived artifacts remain excluded from Git pending redistribution review.
