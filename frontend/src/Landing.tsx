@@ -12,7 +12,7 @@ export function Landing() {
   const [market, retry] = useResource<Overview>('/market/overview?scope=life')
   const [status] = useResource<Status>('/data/status?scope=life')
   const data = market.status === 'ready' ? market.data : undefined
-  const premium = data?.monthly_premium
+  const premium = data?.premium
   const hasPremium = premium?.status === 'available' && premium.value !== null
   return <div className="landing" id="home">
     <a href="#intro" className="skip-link">Skip to content</a>

@@ -37,11 +37,11 @@ type toolField struct {
 }
 
 var periodField = toolField{Type: "string", Description: "Fiscal month in YYYY-MM format."}
-var premiumField = toolField{Type: "string", Description: "Premium metric. Defaults to gross_premium.", Enum: []string{"gross_premium", "first_year_premium", "renewal_premium", "single_premium"}}
+var premiumField = toolField{Type: "string", Description: "Premium metric. Defaults to gross_premium.", Enum: []string{"gross_premium", "first_year_premium", "renewal_premium"}}
 
 var availableTools = []toolDefinition{
 	defineTool("get_market_overview", "Reported market gross premium and comparable monthly growth.", map[string]toolField{"period": periodField}),
-	defineTool("get_market_trends", "Historical reported market premiums and monthly flows, up to the most recent 24 matching periods.", map[string]toolField{"from": periodField, "to": periodField, "metric": premiumField}),
+	defineTool("get_market_trends", "Historical reported monthly market premiums, up to the most recent 24 matching periods.", map[string]toolField{"from": periodField, "to": periodField, "metric": premiumField}),
 	defineTool("compare_insurers", "Compare insurers by reported premium, share, growth and share change.", map[string]toolField{"period": periodField, "metric": premiumField}),
 	defineTool("get_market_changes", "Comparable changes in monthly premiums and reported market shares.", map[string]toolField{"period": periodField}),
 	defineTool("get_source", "Look up provenance for an imported source ID in the selected scope.", map[string]toolField{"source_id": {Type: "string", Description: "Imported source ID."}}, "source_id"),
@@ -127,7 +127,7 @@ func runTool(s *analytics.Service, call functionCall, period, scope string, thre
 	if premiumKey == "" {
 		premiumKey = "gross_premium"
 	}
-	premiumName := map[string]string{"gross_premium": "gross premium", "first_year_premium": "first premium", "renewal_premium": "renewal premium", "single_premium": "single premium"}[premiumKey]
+	premiumName := map[string]string{"gross_premium": "gross premium", "first_year_premium": "first premium", "renewal_premium": "renewal premium"}[premiumKey]
 	add := func(line string, ids []string) {
 		if len(ids) == 0 {
 			return
@@ -148,12 +148,7 @@ func runTool(s *analytics.Service, call functionCall, period, scope string, thre
 		result.Data, result.Warnings = overview, overview.Warnings
 		if overview.Period != nil {
 			label := periodLabel(overview.Period) + " " + marketLabel(scope)
-			description := "reported gross premium"
-			if overview.Kind == "cumulative_flow" {
-				description = "fiscal year-to-date reported gross premium"
-			}
-			metric(label, description, overview.Premium)
-			metric(label, "monthly gross premium", overview.MonthlyPremium)
+			metric(label, "monthly gross premium", overview.Premium)
 			if overview.ComparisonPeriod != nil && overview.Growth.Status == "available" {
 				add(fmt.Sprintf("%s monthly gross premium changed by %s from %s.", label, formatValue(overview.Growth), periodLabel(overview.ComparisonPeriod)), overview.Growth.SourceIDs)
 			}
@@ -167,8 +162,7 @@ func runTool(s *analytics.Service, call functionCall, period, scope string, thre
 		result.Data, result.Warnings = trends, trends.Warnings
 		for _, point := range trends.Points {
 			label := periodLabel(&point.Period) + " " + marketLabel(scope)
-			metric(label, "reported "+premiumName, point.Premium)
-			metric(label, "monthly "+premiumName, point.MonthlyPremium)
+			metric(label, "monthly "+premiumName, point.Premium)
 		}
 	case "compare_insurers":
 		ranking := s.Rank(period, scope, premiumKey)

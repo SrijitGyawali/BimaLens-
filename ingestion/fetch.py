@@ -5,14 +5,10 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
-import os
 from pathlib import Path
 import re
-import subprocess
-import sys
 from tempfile import NamedTemporaryFile
 import time
-from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
@@ -81,47 +77,9 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def download(url):
-    try:
-        with build_opener(NoRedirect()).open(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
-            data = response.read(MAX_DOWNLOAD + 1)
-            status, content_type = response.status, response.headers.get_content_type()
-    except (URLError, TimeoutError) as error:
-        if sys.platform != "win32" or isinstance(error, HTTPError):
-            raise
-        # PowerShell uses the Windows certificate store. URLs and destination
-        # are passed through the environment, with standard TLS validation.
-        with NamedTemporaryFile(delete=False) as temporary:
-            path = Path(temporary.name)
-        try:
-            env = {**os.environ, "BIMALENS_DOWNLOAD_URL": url, "BIMALENS_DOWNLOAD_PATH": str(path),
-                   "BIMALENS_DOWNLOAD_AGENT": AGENT}
-            result = subprocess.run(
-                [
-                    "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                    """
-                    $ErrorActionPreference = 'Stop'
-                    $argsMap = @{
-                        Uri = $env:BIMALENS_DOWNLOAD_URL
-                        UserAgent = $env:BIMALENS_DOWNLOAD_AGENT
-                        UseBasicParsing = $true
-                        TimeoutSec = 25
-                        MaximumRedirection = 0
-                        OutFile = $env:BIMALENS_DOWNLOAD_PATH
-                        PassThru = $true
-                    }
-                    $r = Invoke-WebRequest @argsMap
-                    @{status=[int]$r.StatusCode; type=([string[]]$r.Headers['Content-Type'])[0]} |
-                      ConvertTo-Json -Compress
-                    """,
-                ],
-                env=env, capture_output=True, text=True, check=True, timeout=35,
-            )
-            metadata = json.loads(result.stdout)
-            with path.open("rb") as saved:
-                data = saved.read(MAX_DOWNLOAD + 1)
-            status, content_type = metadata["status"], metadata["type"]
-        finally:
-            path.unlink(missing_ok=True)
+    with build_opener(NoRedirect()).open(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
+        data = response.read(MAX_DOWNLOAD + 1)
+        status, content_type = response.status, response.headers.get_content_type()
     if status != 200 or len(data) > MAX_DOWNLOAD:
         raise ValueError(f"{url}: unexpected HTTP status or body exceeds {MAX_DOWNLOAD} bytes")
     return data, content_type
@@ -236,7 +194,7 @@ def main():
     try:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
         fetch(manifest, args.output)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Fetch failed: {error}\n")
 
 

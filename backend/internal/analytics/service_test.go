@@ -71,38 +71,12 @@ func TestMissingTotalSuppressesShare(t *testing.T) {
 	}
 }
 
-func TestNegativeDerivedFlowCarriesRevisionAndSourceWarnings(t *testing.T) {
+func TestOverviewCarriesComparisonReportWarnings(t *testing.T) {
 	d := market()
-	d.Periods[0] = domain.Period{ID: "2083-01", FiscalYear: "2083/84", Month: 1}
-	d.Periods[1] = domain.Period{ID: "2083-02", FiscalYear: "2083/84", Month: 2}
 	d.Sources[0].Warnings = []string{"Previous report note"}
-	for i := range d.Facts {
-		d.Facts[i].PeriodID = d.Periods[i/3].ID
-		d.Facts[i].Kind = "cumulative_flow"
-	}
-	d.Facts[3].Value = ptr(90)
-	s := New(d)
-	o := s.Overview("2083-02", "life")
-	if o.MonthlyPremium.Value != "-10" {
-		t.Fatalf("reported derived flow lost: %+v", o.MonthlyPremium)
-	}
-	for _, warnings := range [][]string{o.Warnings, s.Trends("gross_premium", "2083-02", "", "life").Warnings} {
-		if !slices.Contains(warnings, "Previous report note") || !slices.Contains(warnings, "Derived monthly flow is negative; the cumulative source may have been revised.") {
-			t.Fatalf("missing source or revision warning: %v", warnings)
-		}
-	}
-}
-
-func TestCumulativeShareChangeUnavailableAcrossFiscalReset(t *testing.T) {
-	d := market()
-	for i := range d.Facts {
-		d.Facts[i].Kind = "cumulative_flow"
-	}
-	rows := New(d).Rank("2083-01", "life", "gross_premium").Insurers
-	for _, row := range rows {
-		if row.MarketShare.Status != "available" || row.ShareChange.Status != "unavailable" {
-			t.Fatalf("invalid fiscal reset comparison: %+v", row)
-		}
+	o := New(d).Overview("2083-01", "life")
+	if !slices.Contains(o.Warnings, "Previous report note") {
+		t.Fatalf("growth uses the previous report, so its warning must be shown: %v", o.Warnings)
 	}
 }
 
@@ -125,7 +99,7 @@ func TestMonthlyTrendPreservesMetricUnit(t *testing.T) {
 		d.Facts[i].MetricKey = "policies_issued"
 		d.Facts[i].Unit = "count"
 	}
-	metric := New(d).Trends("policies_issued", "", "", "life").Points[0].MonthlyPremium
+	metric := New(d).Trends("policies_issued", "", "", "life").Points[0].Premium
 	if metric.Unit != "count" {
 		t.Fatalf("wrong monthly trend unit: %v", metric.Unit)
 	}

@@ -22,7 +22,7 @@ export function Overview({ query, scope, open }: PageProps & { scope: Scope }) {
     {overview.status === 'ready' && (!overview.data.period ? <State type="empty">Import an official report to view this market.</State> : <>
       <div className="kpis">
         <article className="panel kpi"><h2>Monthly gross premium</h2>
-          <Value metric={overview.data.monthly_premium} format="npr" open={open} />
+          <Value metric={overview.data.premium} format="npr" open={open} />
           <p>{periodLabel(overview.data.period)}</p></article>
         <article className="panel kpi"><h2>Monthly premium growth</h2>
           <Value metric={overview.data.growth} format="pct" open={open} directional />
@@ -175,7 +175,7 @@ export function Analyst({ query, open, period, scope, status }: PageProps & { pe
       {overview.status === 'error' && <State type="error" retry={retry}>{overview.message}</State>}
       {overview.status === 'ready' && (overview.data.period ? <div className="analyst-answer">
         <h3>{periodLabel(overview.data.period)}</h3><p>{overview.data.brief}</p>
-        <Evidence ids={[...(overview.data.premium.source_ids ?? []), ...(overview.data.monthly_premium.source_ids ?? []), ...(overview.data.growth.source_ids ?? [])]} open={open} />
+        <Evidence ids={[...(overview.data.premium.source_ids ?? []), ...(overview.data.growth.source_ids ?? [])]} open={open} />
         <Warnings warnings={overview.data.warnings} /></div> : <State type="empty">Import an official report to generate a period summary.</State>)}
     </section>}
   </>

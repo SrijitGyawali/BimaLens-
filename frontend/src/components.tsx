@@ -51,23 +51,23 @@ export function Value({ metric, format, open, directional = false }: {
 }
 
 export function Trend({ points, open }: { points: TrendPoint[]; open: OpenSource }) {
-  const values = points.map(({ monthly_premium }) => monthly_premium.status === 'available' && monthly_premium.value !== null ? Number(monthly_premium.value) : null)
+  const values = points.map(({ premium }) => premium.status === 'available' && premium.value !== null ? Number(premium.value) : null)
   const available = values.filter((value): value is number => value !== null)
   const max = available.length ? Math.max(...available, 0) : 0
   const min = available.length ? Math.min(...available, 0) : 0
   const range = max - min || 1
   return <section className="panel trend-panel">
-    <div className="panel-heading"><h2>Monthly premium</h2><p>Comparable monthly flows · NPR</p></div>
+    <div className="panel-heading"><h2>Monthly premium</h2><p>Reported monthly gross premium · NPR</p></div>
     {!available.length ? <State type="empty">Comparable monthly premiums are unavailable for this scope.</State> :
       <div className="trend-chart" aria-label="Monthly premium chart">
         <div className="trend-scale" aria-hidden="true"><span>{shortNpr(max)}</span><span>{shortNpr(min)}</span></div>
         <div className="trend-columns">
-          {points.map(({ period, monthly_premium }, index) => {
+          {points.map(({ period, premium }, index) => {
             const value = values[index]
             const magnitude = value === null ? 0 : Math.abs(value) / range * 100
             const bottom = value === null || value >= 0 ? -min / range * 100 : (value - min) / range * 100
             return <div className="trend-column" key={period.id}>
-              <div className="trend-track" aria-hidden="true" title={periodLabel(period) + ' · ' + metricValue(monthly_premium, 'npr')}>
+              <div className="trend-track" aria-hidden="true" title={periodLabel(period) + ' · ' + metricValue(premium, 'npr')}>
                 {value !== null && <span className={'trend-bar' + (value < 0 ? ' negative' : '')} style={{ height: magnitude + '%', bottom: bottom + '%', minHeight: value === 0 ? 2 : undefined }} />}
               </div>
               <span title={periodLabel(period)}>{periodName(period).slice(0, 3)}</span>
@@ -76,10 +76,9 @@ export function Trend({ points, open }: { points: TrendPoint[]; open: OpenSource
         </div>
       </div>}
     {!!points.length && <details className="trend-data"><summary>View period data</summary><div className="table-scroll">
-      <table><thead><tr><th scope="col">Period</th><th scope="col">Reported</th><th scope="col">Monthly</th></tr></thead>
+      <table><thead><tr><th scope="col">Period</th><th scope="col">Monthly gross premium</th></tr></thead>
         <tbody>{points.map(point => <tr key={point.period.id}><th scope="row">{periodLabel(point.period)}</th>
-          <td><Value metric={point.premium} format="npr" open={open} /></td>
-          <td><Value metric={point.monthly_premium} format="npr" open={open} /></td></tr>)}</tbody>
+          <td><Value metric={point.premium} format="npr" open={open} /></td></tr>)}</tbody>
       </table>
     </div></details>}
   </section>

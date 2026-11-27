@@ -149,38 +149,6 @@ func value(f *domain.Fact) *int64 {
 func compatible(a, b *domain.Fact) bool {
 	return a != nil && b != nil && a.Unit == b.Unit && a.Kind == b.Kind && a.MetricKey == b.MetricKey && a.Scope == b.Scope
 }
-func (s *Service) monthly(p *domain.Period, scope, id, metric string) (*int64, []string) {
-	f := s.fact(p, scope, id, metric)
-	if f == nil {
-		return nil, []string{}
-	}
-	prev := s.previous(p, scope)
-	pf := s.fact(prev, scope, id, metric)
-	fy := ""
-	month := 0
-	if prev != nil && compatible(f, pf) {
-		fy = prev.FiscalYear
-		month = prev.Month
-	} else {
-		pf = nil
-	}
-	v := MonthlyFlow(f.Value, value(pf), f.Kind, p.FiscalYear, fy, p.Month, month)
-	refs := ids(f)
-	if f.Kind == "cumulative_flow" && p.Month > 1 {
-		refs = ids(f, pf)
-	}
-	return v, refs
-}
-func (s *Service) monthlyMetric(p *domain.Period, scope, id, metric string) domain.Metric {
-	unit := metricUnit(metric)
-	v, refs := s.monthly(p, scope, id, metric)
-	if v == nil {
-		m := missing(unit, "Monthly flow requires a reported flow or consecutive comparable FY-to-date values")
-		m.SourceIDs = refs
-		return m
-	}
-	return availableAmount(*v, unit, refs)
-}
 
 func metricUnit(metric string) string {
 	switch metric {
@@ -203,17 +171,16 @@ func merge(a, b []string) []string {
 	}
 	return out
 }
+
+// growth compares a reported monthly value with the immediately preceding fiscal month.
 func (s *Service) growth(p *domain.Period, scope, id, metric string) domain.Metric {
-	prev := s.previous(p, scope)
-	a := s.fact(p, scope, id, metric)
-	b := s.fact(prev, scope, id, metric)
-	cur, ci := s.monthly(p, scope, id, metric)
-	old, oi := s.monthly(prev, scope, id, metric)
+	cur := s.fact(p, scope, id, metric)
+	old := s.fact(s.previous(p, scope), scope, id, metric)
 	var g *float64
-	if compatible(a, b) {
-		g = Growth(cur, old)
+	if compatible(cur, old) {
+		g = Growth(cur.Value, old.Value)
 	}
-	return ratio(g, "%", "Comparable adjacent monthly flows with a positive baseline are required", merge(ci, oi))
+	return ratio(g, "%", "Adjacent monthly values with a positive baseline are required", ids(cur, old))
 }
 func (s *Service) warnings(p *domain.Period, scope string) []string {
 	if p == nil {
@@ -230,31 +197,15 @@ func (s *Service) warningsForSources(refs []string) []string {
 	return out
 }
 
-func (s *Service) flowWarnings(p *domain.Period, scope, id, metric string, flow domain.Metric) []string {
-	out := s.warningsForSources(flow.SourceIDs)
-	f := s.fact(p, scope, id, metric)
-	if f == nil || f.Kind != "cumulative_flow" || p.Month == 1 || flow.Status != "available" {
-		return out
-	}
-	// A derived negative flow can come from two individually nonnegative source cells.
-	v, _ := s.monthly(p, scope, id, metric)
-	if v != nil && *v < 0 {
-		out = append(out, "Derived monthly flow is negative; the cumulative source may have been revised.")
-	}
-	return out
-}
-
 type Overview struct {
 	Period           *domain.Period `json:"period"`
 	Premium          domain.Metric  `json:"premium"`
-	MonthlyPremium   domain.Metric  `json:"monthly_premium"`
 	PoliciesIssued   domain.Metric  `json:"policies_issued"`
 	ActivePolicies   domain.Metric  `json:"active_policies"`
 	Growth           domain.Metric  `json:"growth"`
 	InsurersCount    int            `json:"insurers_count"`
 	SourcesCount     int            `json:"sources_count"`
 	ComparisonPeriod *domain.Period `json:"comparison_period"`
-	Kind             string         `json:"measurement_kind"`
 	Brief            string         `json:"brief"`
 	Warnings         []string       `json:"warnings"`
 }
@@ -264,17 +215,14 @@ func (s *Service) Overview(id, scope string) Overview {
 	f := s.fact(p, scope, "", "gross_premium")
 	o := Overview{
 		Period: p, Premium: amount(f, "gross_premium"),
-		MonthlyPremium: s.monthlyMetric(p, scope, "", "gross_premium"),
 		PoliciesIssued: amount(s.fact(p, scope, "", "policies_issued"), "policies_issued"),
 		ActivePolicies: amount(s.fact(p, scope, "", "active_policies"), "active_policies"),
 		Growth:         s.growth(p, scope, "", "gross_premium"), ComparisonPeriod: s.previous(p, scope),
 		Warnings: s.warnings(p, scope), Brief: "No verified premium figure is available for this selection.",
 	}
-	o.Warnings = merge(o.Warnings, s.flowWarnings(p, scope, "", "gross_premium", o.MonthlyPremium))
-	previousFlow := s.monthlyMetric(o.ComparisonPeriod, scope, "", "gross_premium")
-	o.Warnings = merge(o.Warnings, s.flowWarnings(o.ComparisonPeriod, scope, "", "gross_premium", previousFlow))
+	// Growth depends on the previous report too, so its notes (e.g. the Ashar discrepancy) apply here.
+	o.Warnings = merge(o.Warnings, s.warningsForSources(o.Growth.SourceIDs))
 	if f != nil {
-		o.Kind = f.Kind
 		o.SourcesCount = 1
 	}
 	for _, i := range s.Data.Insurers {
@@ -324,7 +272,7 @@ func (s *Service) Rank(id, scope, metric string) Ranking {
 		if compatible(f, total) {
 			sh = Share(value(f), value(total))
 		}
-		if compatible(old, oldTotal) && compatible(f, old) && (f.Kind != "cumulative_flow" || p.FiscalYear == prev.FiscalYear) {
+		if compatible(old, oldTotal) && compatible(f, old) {
 			oldSh = Share(value(old), value(oldTotal))
 		}
 		if sh != nil && oldSh != nil {
@@ -333,10 +281,6 @@ func (s *Service) Rank(id, scope, metric string) Ranking {
 		}
 		growth := s.growth(p, scope, i.ID, metric)
 		r.Warnings = merge(r.Warnings, s.warningsForSources(merge(growth.SourceIDs, ids(f, total, old, oldTotal))))
-		for _, period := range []*domain.Period{p, prev} {
-			flow := s.monthlyMetric(period, scope, i.ID, metric)
-			r.Warnings = merge(r.Warnings, s.flowWarnings(period, scope, i.ID, metric, flow))
-		}
 		r.Insurers = append(r.Insurers, InsurerRow{ID: i.ID, Name: i.Name, Premium: amount(f, metric), MarketShare: ratio(sh, "%", "Comparable official scope total is required", ids(f, total)), Growth: growth, ShareChange: ratio(delta, "pp", "Consecutive comparable shares are required", ids(f, total, old, oldTotal))})
 	}
 	sort.SliceStable(r.Insurers, func(i, j int) bool {
@@ -348,9 +292,8 @@ func (s *Service) Rank(id, scope, metric string) Ranking {
 }
 
 type Point struct {
-	Period         domain.Period `json:"period"`
-	Premium        domain.Metric `json:"premium"`
-	MonthlyPremium domain.Metric `json:"monthly_premium"`
+	Period  domain.Period `json:"period"`
+	Premium domain.Metric `json:"premium"`
 }
 type Trends struct {
 	Metric   string   `json:"metric"`
@@ -365,10 +308,8 @@ func (s *Service) Trends(metric, from, to, scope string) Trends {
 			continue
 		}
 		premium := amount(s.fact(&p, scope, "", metric), metric)
-		flow := s.monthlyMetric(&p, scope, "", metric)
-		r.Points = append(r.Points, Point{p, premium, flow})
+		r.Points = append(r.Points, Point{p, premium})
 		r.Warnings = merge(r.Warnings, s.warningsForSources(premium.SourceIDs))
-		r.Warnings = merge(r.Warnings, s.flowWarnings(&p, scope, "", metric, flow))
 	}
 	return r
 }
@@ -399,7 +340,7 @@ func (s *Service) Changes(id, scope string, threshold float64) Changes {
 		if g, ok := i.Growth.Value.(float64); ok {
 			flag = g >= threshold || g <= -threshold
 		}
-		out.Changes = append(out.Changes, Change{i.ID, i.Name, s.monthlyMetric(prev, scope, i.ID, "gross_premium"), s.monthlyMetric(r.Period, scope, i.ID, "gross_premium"), i.Growth, i.ShareChange, flag})
+		out.Changes = append(out.Changes, Change{i.ID, i.Name, amount(s.fact(prev, scope, i.ID, "gross_premium"), "gross_premium"), i.Premium, i.Growth, i.ShareChange, flag})
 	}
 	sort.SliceStable(out.Changes, func(i, j int) bool {
 		a, _ := out.Changes[i].ShareChange.Value.(float64)

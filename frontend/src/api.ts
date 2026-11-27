@@ -43,14 +43,12 @@ export type Fact = {
 export type Overview = {
   period: Period | null
   premium: Metric
-  monthly_premium: Metric
   growth: Metric
   policies_issued: Metric
   active_policies: Metric
   insurers_count: number
   sources_count: number
   comparison_period: Period | null
-  measurement_kind: string
   brief: string
   warnings: string[]
 }
@@ -62,7 +60,7 @@ export type Insurer = {
   growth: Metric
   share_change: Metric
 }
-export type TrendPoint = { period: Period; premium: Metric; monthly_premium: Metric }
+export type TrendPoint = { period: Period; premium: Metric }
 export type Change = {
   id: string
   name: string

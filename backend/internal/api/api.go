@@ -173,5 +173,5 @@ func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64)
 	return r
 }
 func validMetric(m string) bool {
-	return m == "gross_premium" || m == "first_year_premium" || m == "renewal_premium" || m == "single_premium"
+	return m == "gross_premium" || m == "first_year_premium" || m == "renewal_premium"
 }

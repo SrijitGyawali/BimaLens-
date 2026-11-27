@@ -24,24 +24,3 @@ func Share(value, total *int64) *float64 {
 	}
 	return percent(*value, *total)
 }
-func MonthlyFlow(current, previous *int64, kind, fy, previousFY string, month, previousMonth int) *int64 {
-	if current == nil {
-		return nil
-	}
-	if kind == "flow" {
-		v := *current
-		return &v
-	}
-	if kind != "cumulative_flow" {
-		return nil
-	}
-	if month == 1 {
-		v := *current
-		return &v
-	}
-	if previous == nil || fy != previousFY || month != previousMonth+1 {
-		return nil
-	}
-	v := *current - *previous
-	return &v
-}

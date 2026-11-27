@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS sources (
  id TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, source_url TEXT NOT NULL, report_title TEXT NOT NULL, retrieved_at TEXT NOT NULL, filename TEXT NOT NULL, scope TEXT NOT NULL, version INTEGER NOT NULL CHECK(version>0), parser_version TEXT NOT NULL, warnings TEXT NOT NULL, facts_digest TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS facts (
- id INTEGER PRIMARY KEY, insurer_id TEXT REFERENCES insurers(id), period_id TEXT NOT NULL REFERENCES periods(id), metric_key TEXT NOT NULL, value_integer INTEGER, unit TEXT NOT NULL, measurement_kind TEXT NOT NULL CHECK(measurement_kind IN ('flow','cumulative_flow','stock')), source_id TEXT NOT NULL REFERENCES sources(id), sheet_or_page TEXT NOT NULL, cell_or_row TEXT NOT NULL, raw_value TEXT NOT NULL, raw_unit TEXT NOT NULL, quality_status TEXT NOT NULL CHECK(quality_status IN ('verified','missing','warning')), scope TEXT NOT NULL
+ id INTEGER PRIMARY KEY, insurer_id TEXT REFERENCES insurers(id), period_id TEXT NOT NULL REFERENCES periods(id), metric_key TEXT NOT NULL, value_integer INTEGER, unit TEXT NOT NULL, measurement_kind TEXT NOT NULL CHECK(measurement_kind IN ('flow','stock')), source_id TEXT NOT NULL REFERENCES sources(id), sheet_or_page TEXT NOT NULL, cell_or_row TEXT NOT NULL, raw_value TEXT NOT NULL, raw_unit TEXT NOT NULL, quality_status TEXT NOT NULL CHECK(quality_status IN ('verified','missing','warning')), scope TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS facts_identity ON facts(scope,period_id,COALESCE(insurer_id,''),metric_key,source_id);
 CREATE TABLE IF NOT EXISTS ingestion_runs (

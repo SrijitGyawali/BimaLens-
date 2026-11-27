@@ -90,7 +90,7 @@ func validate(d domain.Dataset) error {
 		unit := "NPR"
 		kind := "flow"
 		switch f.MetricKey {
-		case "gross_premium", "first_year_premium", "renewal_premium", "single_premium", "claims_paid":
+		case "gross_premium", "first_year_premium", "renewal_premium":
 		case "policies_issued":
 			unit = "count"
 		case "active_policies":
@@ -99,7 +99,7 @@ func validate(d domain.Dataset) error {
 		default:
 			return fmt.Errorf("unsupported metric: %s", f.MetricKey)
 		}
-		if f.Unit != unit || (kind == "stock" && f.Kind != "stock") || (kind == "flow" && f.Kind != "flow" && f.Kind != "cumulative_flow") || f.Sheet == "" || f.Cell == "" || f.RawUnit == "" {
+		if f.Unit != unit || f.Kind != kind || f.Sheet == "" || f.Cell == "" || f.RawUnit == "" {
 			return fmt.Errorf("invalid unit, measurement kind or locator for %s", f.MetricKey)
 		}
 		if f.Quality != "verified" && f.Quality != "missing" && f.Quality != "warning" {
