@@ -2,10 +2,36 @@
 
 Evidence-backed research for Nepal's life-insurance market. BimaLens turns official Nepal Insurance Authority spreadsheets into comparable monthly premiums, insurer market shares, change flags, and inspectable source evidence.
 
-Built for analysts, insurance professionals, researchers, and the Cognify internship submission. It is a research application, not a forecasting or investment recommendation system.
+Built for analysts, insurance professionals, and researchers.
+
+[Run locally](#run-locally) · [Architecture](#architecture) · [Data sources](#verified-data) · [Verification](#verification)
+
+## The problem
+
+Nepal’s insurance figures are published across monthly spreadsheets. Comparing insurers means collecting reports, reconciling units and reporting periods, and checking whether a number describes a monthly flow or a year-to-date total. A chart alone does not tell a researcher where its numbers came from.
+
+## What BimaLens solves
+
+BimaLens brings these reports into one research desk. Users can compare premiums and market share, investigate monthly movements, and open the original report evidence beside each figure. The goal is a repeatable path from an official workbook to a defensible comparison, with gaps and discrepancies visible.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Official NIA workbooks] --> B[Python acquisition and normalization]
+    B --> C[Canonical JSON with provenance]
+    C --> D[Go transactional importer]
+    D --> E[(SQLite)]
+    E --> F[Go analytics and HTTP API]
+    F --> G[React research desk]
+    F --> H[Optional bounded analyst]
+```
+
+Python handles workbook parsing; Go owns exact calculations and validated responses; SQLite preserves facts and source versions. React presents the comparisons and evidence. The optional analyst uses approved calculations from the API. The application works without an AI key.
 
 ## Implemented
 
+- Public landing page with a product introduction, live report snapshot, methodology, and dataset coverage. Warm editorial styling inspired by YarshaByte, with self-hosted Montserrat/Poppins and no decorative animation.
 - Overview with monthly premium, comparable MoM growth, reported policy counts, and a historical chart with an accessible data table.
 - Insurer search and ranking by premium, market share, growth, and percentage-point share movement.
 - Largest share gains/losses and configurable rule-based premium-change flags.
@@ -118,7 +144,7 @@ The evaluation reads original workbook cells independently and compares their va
 ingestion/             Pinned source acquisition, explicit workbook adapter, tests
 backend/cmd/           Server and transactional import CLI
 backend/internal/      Domain, SQLite store/migration, analytics, API, analyst
-frontend/src/          React research workspace and source dialogs
+frontend/src/          Public landing page, React research workspace and source dialogs
 data/raw/              Local immutable originals (ignored)
 data/staging/          Local canonical JSON (ignored)
 docs/                  Source audit, manifest, architecture, metric definitions
@@ -128,8 +154,8 @@ scripts/               Import helper and independent live evaluation
 
 [Architecture details](docs/architecture.md) explain source-version selection, integer money, nullable-total uniqueness, snapshot loading, and the agent boundary. The frontend uses small custom CSS components and a labeled chart with a data table instead of adding a component framework and chart library. This keeps the project easy to explain and run. SQLite, a Python CLI and one Go service provide the required workflow without infrastructure services.
 
-## Demo and remaining delivery steps
+## Demo and roadmap
 
-Use the [demo walkthrough](docs/demo.md). Local review screenshots are saved under `docs/screenshots/` and intentionally ignored with other derived artifacts. The repository has not been published or emailed, and no remote deployment has been configured.
+Use the [demo walkthrough](docs/demo.md). Local review screenshots are saved under `docs/screenshots/` and intentionally ignored with other derived artifacts. No hosted deployment is configured.
 
-Before public submission, confirm redistribution rights for any included reports, derived data, screenshots or video; create the requested public repository under your account; review the README; and record the optional 60–120 second walkthrough. Production authentication, rate limits, HHI, dedicated micro-life ingestion, quarterly/yearly adapters and deployment are outside this local MVP.
+Next work includes dedicated micro-life ingestion, additional reporting frequencies, and a hosted deployment with authentication and rate limits. These are planned extensions, not current features. Reports and derived artifacts remain excluded from Git pending redistribution review.
