@@ -44,6 +44,8 @@ var availableTools = []toolDefinition{
 	defineTool("get_market_trends", "Historical reported monthly market premiums, up to the most recent 24 matching periods.", map[string]toolField{"from": periodField, "to": periodField, "metric": premiumField}),
 	defineTool("compare_insurers", "Compare insurers by reported premium, share, growth and share change.", map[string]toolField{"period": periodField, "metric": premiumField}),
 	defineTool("get_market_changes", "Comparable changes in monthly premiums and reported market shares.", map[string]toolField{"period": periodField}),
+	defineTool("get_market_structure", "Market concentration (HHI, top-three share) and renewal share of premium for each imported period.", map[string]toolField{}),
+	defineTool("get_insurer_profile", "One insurer's premium, rank, market share, growth and renewal share across imported periods.", map[string]toolField{"insurer_id": {Type: "string", Description: "Insurer ID from compare_insurers, e.g. nepal-life."}}, "insurer_id"),
 	defineTool("get_source", "Look up provenance for an imported source ID in the selected scope.", map[string]toolField{"source_id": {Type: "string", Description: "Imported source ID."}}, "source_id"),
 }
 
@@ -95,7 +97,7 @@ func parseTool(call functionCall) (map[string]string, error) {
 			continue
 		}
 		pattern := periodPattern
-		if key == "source_id" {
+		if key == "source_id" || key == "insurer_id" {
 			pattern = idPattern
 		}
 		if !pattern.MatchString(*value) {
@@ -229,6 +231,36 @@ func runTool(s *analytics.Service, call functionCall, period, scope string, thre
 				add(fmt.Sprintf("No insurer with comparable monthly gross premium met the %g%% change threshold %s.", changes.Threshold, periods), growthEvidence)
 			}
 		}
+	case "get_market_structure":
+		structure := s.Structure(scope)
+		result.Data, result.Warnings = structure, structure.Warnings
+		for _, point := range structure.Points {
+			label := periodLabel(&point.Period) + " " + marketLabel(scope) + " market"
+			if point.HHI.Status == "available" {
+				add(fmt.Sprintf("%s concentration (HHI of gross premium shares) was %.0f.", label, point.HHI.Value), point.HHI.SourceIDs)
+			}
+			if point.TopThreeShare.Status == "available" {
+				add(fmt.Sprintf("%s top three insurers (%s) held %s of gross premium.", label, strings.Join(point.Leaders, ", "), formatValue(point.TopThreeShare)), point.TopThreeShare.SourceIDs)
+			}
+			metric(label, "renewal share of gross premium", point.RenewalShare)
+		}
+	case "get_insurer_profile":
+		profile := s.Profile(args["insurer_id"], scope)
+		if profile == nil {
+			result.Warnings = append(result.Warnings, "The requested insurer is unavailable in the selected scope.")
+			break
+		}
+		result.Data, result.Warnings = profile, profile.Warnings
+		for _, point := range profile.Points {
+			label := periodLabel(&point.Period) + " " + profile.Name
+			if point.Rank != nil && point.Premium.Status == "available" {
+				add(fmt.Sprintf("%s ranked %d of %d by gross premium.", label, *point.Rank, profile.InsurerCount), point.Premium.SourceIDs)
+			}
+			metric(label, "monthly gross premium", point.Premium)
+			metric(label, "gross premium share", point.MarketShare)
+			metric(label, "monthly gross premium change from the preceding fiscal month", point.Growth)
+			metric(label, "renewal share of its gross premium", point.RenewalShare)
+		}
 	case "get_source":
 		source := s.Source(args["source_id"])
 		if source == nil || source.Source.Scope != scope {
@@ -270,7 +302,7 @@ func marketLabel(scope string) string {
 func formatValue(metric domain.Metric) string {
 	switch metric.Unit {
 	case "NPR":
-		return fmt.Sprintf("NPR %v", metric.Value)
+		return "NPR " + analytics.GroupNPR(fmt.Sprint(metric.Value))
 	case "%":
 		return fmt.Sprintf("%.2f%%", metric.Value)
 	case "pp":

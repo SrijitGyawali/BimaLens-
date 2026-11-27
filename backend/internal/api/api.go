@@ -85,6 +85,24 @@ func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64)
 			c.JSON(200, s.Rank(p, scope, metric))
 		}
 	})
+	v.GET("/insurers/:id", func(c *gin.Context) {
+		_, scope, ok := selection(c)
+		if !ok {
+			return
+		}
+		profile := s.Profile(c.Param("id"), scope)
+		if profile == nil {
+			fail(c, 404, "insurer_not_found", "No insurer with this ID is imported for this scope.")
+			return
+		}
+		c.JSON(200, profile)
+	})
+	v.GET("/market/structure", func(c *gin.Context) {
+		_, scope, ok := selection(c)
+		if ok {
+			c.JSON(200, s.Structure(scope))
+		}
+	})
 	v.GET("/market/changes", func(c *gin.Context) {
 		p, scope, ok := selection(c)
 		if ok {

@@ -25,3 +25,20 @@ func TestShare(t *testing.T) {
 		t.Fatal("invalid denominator accepted")
 	}
 }
+
+func TestHHI(t *testing.T) {
+	if got := HHI([]float64{100}); got != 10000 {
+		t.Fatalf("monopoly HHI = %v", got)
+	}
+	if got := HHI([]float64{25, 75}); got != 6250 {
+		t.Fatalf("two-firm HHI = %v", got)
+	}
+}
+
+func TestGroupNPR(t *testing.T) {
+	for in, want := range map[string]string{"515": "515", "1234": "1,234", "12345": "12,345", "16980601515": "16,98,06,01,515", "-1234567": "-12,34,567"} {
+		if got := GroupNPR(in); got != want {
+			t.Errorf("GroupNPR(%s) = %s, want %s", in, got, want)
+		}
+	}
+}

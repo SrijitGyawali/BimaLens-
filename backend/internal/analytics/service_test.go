@@ -129,3 +129,52 @@ func TestOverviewReportsPolicyCountsAndMissingStocks(t *testing.T) {
 		t.Fatalf("missing count represented incorrectly: %+v", missing)
 	}
 }
+
+func TestStructureConcentrationAndRenewalMix(t *testing.T) {
+	d := market()
+	renewal := d.Facts[3] // 2083-01 market total of 120
+	renewal.MetricKey = "renewal_premium"
+	renewal.Value = ptr(90)
+	d.Facts = append(d.Facts, renewal)
+	points := New(d).Structure("life").Points
+	if len(points) != 2 {
+		t.Fatalf("points = %+v", points)
+	}
+	latest := points[1]
+	if latest.HHI.Value != float64(6250) || latest.HHI.SourceIDs[0] != "new" {
+		t.Fatalf("HHI from 25%% and 75%% shares should be 6250: %+v", latest.HHI)
+	}
+	if latest.TopThreeShare.Status != "unavailable" || len(latest.Leaders) != 0 {
+		t.Fatalf("top-three share needs three insurers: %+v", latest)
+	}
+	if latest.RenewalShare.Value != float64(75) || points[0].RenewalShare.Status != "unavailable" {
+		t.Fatalf("renewal share should be 90/120 and missing where unreported: %+v / %+v", latest.RenewalShare, points[0].RenewalShare)
+	}
+}
+
+func TestStructureNeedsEveryInsurerShare(t *testing.T) {
+	d := market()
+	d.Facts = append(d.Facts[:3], d.Facts[4:]...) // drop the 2083-01 official total
+	if hhi := New(d).Structure("life").Points[1].HHI; hhi.Status != "unavailable" {
+		t.Fatalf("HHI without an official total: %+v", hhi)
+	}
+}
+
+func TestProfileTracksRankShareAndGrowth(t *testing.T) {
+	s := New(market())
+	if s.Profile("missing", "life") != nil || s.Profile("a", "micro_life") != nil {
+		t.Fatal("unknown insurer or wrong scope must return nil")
+	}
+	p := s.Profile("a", "life")
+	if p.Name != "Test A" || p.InsurerCount != 2 || len(p.Points) != 2 {
+		t.Fatalf("profile = %+v", p)
+	}
+	latest := p.Points[1]
+	if *latest.Rank != 2 || latest.Premium.Value != "30" || latest.MarketShare.Value != float64(25) ||
+		latest.ShareChange.Value != float64(5) || latest.Growth.Value != float64(50) {
+		t.Fatalf("latest point = %+v", latest)
+	}
+	if p.Points[0].Growth.Status != "unavailable" {
+		t.Fatal("the first imported period has no comparison month")
+	}
+}

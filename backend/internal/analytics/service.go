@@ -231,7 +231,7 @@ func (s *Service) Overview(id, scope string) Overview {
 		}
 	}
 	if o.Premium.Value != nil {
-		o.Brief = fmt.Sprintf("%s: reported premium is NPR %s across %d reported insurers. Figures describe the selected report scope.", p.Label, o.Premium.Value, o.InsurersCount)
+		o.Brief = fmt.Sprintf("%s: reported premium is NPR %s across %d reported insurers. Figures describe the selected report scope.", p.Label, GroupNPR(fmt.Sprint(o.Premium.Value)), o.InsurersCount)
 		if o.Growth.Value != nil {
 			o.Brief += fmt.Sprintf(" Monthly premium changed by %.2f%% from %s. This is a numerical comparison, not a causal explanation.", o.Growth.Value, o.ComparisonPeriod.Label)
 		}
@@ -385,4 +385,121 @@ func (s *Service) Status(scope string, agentEnabled bool) map[string]any {
 	}
 	p := s.Period("", scope)
 	return map[string]any{"mode": "real", "sources": sources, "periods_count": len(s.Periods(scope)), "facts_count": count, "latest_period": p, "agent_enabled": agentEnabled, "warnings": s.warnings(p, scope)}
+}
+
+// StructurePoint describes how premium is distributed across the market in one period.
+type StructurePoint struct {
+	Period        domain.Period `json:"period"`
+	HHI           domain.Metric `json:"hhi"`
+	TopThreeShare domain.Metric `json:"top_three_share"`
+	RenewalShare  domain.Metric `json:"renewal_share"`
+	Leaders       []string      `json:"leaders"`
+}
+type Structure struct {
+	Points   []StructurePoint `json:"points"`
+	Warnings []string         `json:"warnings"`
+}
+
+// Structure reports market concentration and premium mix for every imported period.
+// HHI is the sum of squared gross premium shares (0–10,000); it needs a share for every insurer.
+func (s *Service) Structure(scope string) Structure {
+	out := Structure{Points: []StructurePoint{}, Warnings: []string{}}
+	for _, p := range s.Periods(scope) {
+		r := s.Rank(p.ID, scope, "gross_premium")
+		total := s.fact(&p, scope, "", "gross_premium")
+		refs := ids(total)
+		shares := []float64{}
+		for _, row := range r.Insurers {
+			if v, ok := row.MarketShare.Value.(float64); ok {
+				shares = append(shares, v)
+			}
+		}
+		point := StructurePoint{Period: p, Leaders: []string{}}
+		var hhi, top3 *float64
+		if len(r.Insurers) > 0 && len(shares) == len(r.Insurers) {
+			h := HHI(shares)
+			hhi = &h
+			if len(shares) >= 3 {
+				sorted := append([]float64(nil), shares...)
+				sort.Sort(sort.Reverse(sort.Float64Slice(sorted)))
+				t := sorted[0] + sorted[1] + sorted[2]
+				top3 = &t
+			}
+		}
+		// r.Insurers is ordered by premium, so the first three rows are the leaders.
+		for i := 0; i < len(r.Insurers) && i < 3 && top3 != nil; i++ {
+			point.Leaders = append(point.Leaders, r.Insurers[i].Name)
+		}
+		point.HHI = ratio(hhi, "index", "Shares for every insurer and an official total are required", refs)
+		point.TopThreeShare = ratio(top3, "%", "Shares for at least three insurers are required", refs)
+		renewal := s.fact(&p, scope, "", "renewal_premium")
+		var mix *float64
+		if renewal != nil && total != nil && renewal.Unit == total.Unit {
+			mix = Share(renewal.Value, total.Value)
+		}
+		point.RenewalShare = ratio(mix, "%", "Reported renewal and total premium are required", ids(renewal, total))
+		out.Points = append(out.Points, point)
+		out.Warnings = merge(out.Warnings, r.Warnings)
+	}
+	return out
+}
+
+// ProfilePoint is one insurer's position in one period.
+type ProfilePoint struct {
+	Period           domain.Period `json:"period"`
+	Rank             *int          `json:"rank"`
+	Premium          domain.Metric `json:"premium"`
+	FirstYearPremium domain.Metric `json:"first_year_premium"`
+	RenewalPremium   domain.Metric `json:"renewal_premium"`
+	RenewalShare     domain.Metric `json:"renewal_share"`
+	PoliciesIssued   domain.Metric `json:"policies_issued"`
+	MarketShare      domain.Metric `json:"market_share"`
+	Growth           domain.Metric `json:"growth"`
+	ShareChange      domain.Metric `json:"share_change"`
+}
+type Profile struct {
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	InsurerCount int            `json:"insurer_count"`
+	Points       []ProfilePoint `json:"points"`
+	Warnings     []string       `json:"warnings"`
+}
+
+// Profile returns one insurer's history across all imported periods, or nil if it is unknown in this scope.
+func (s *Service) Profile(id, scope string) *Profile {
+	var insurer *domain.Insurer
+	for i := range s.Data.Insurers {
+		if s.Data.Insurers[i].ID == id && s.Data.Insurers[i].Segment == scope {
+			insurer = &s.Data.Insurers[i]
+		}
+	}
+	if insurer == nil {
+		return nil
+	}
+	out := &Profile{ID: insurer.ID, Name: insurer.Name, Points: []ProfilePoint{}, Warnings: []string{}}
+	for _, p := range s.Periods(scope) {
+		r := s.Rank(p.ID, scope, "gross_premium")
+		for i, row := range r.Insurers {
+			if row.ID != id {
+				continue
+			}
+			rank := i + 1
+			out.InsurerCount = len(r.Insurers)
+			gross := s.fact(&p, scope, id, "gross_premium")
+			renewal := s.fact(&p, scope, id, "renewal_premium")
+			var mix *float64
+			if renewal != nil && gross != nil && renewal.Unit == gross.Unit {
+				mix = Share(renewal.Value, gross.Value)
+			}
+			out.Points = append(out.Points, ProfilePoint{
+				Period: p, Rank: &rank, Premium: row.Premium, MarketShare: row.MarketShare, Growth: row.Growth, ShareChange: row.ShareChange,
+				FirstYearPremium: amount(s.fact(&p, scope, id, "first_year_premium"), "first_year_premium"),
+				RenewalPremium:   amount(renewal, "renewal_premium"),
+				RenewalShare:     ratio(mix, "%", "Reported renewal and total premium are required", ids(renewal, gross)),
+				PoliciesIssued:   amount(s.fact(&p, scope, id, "policies_issued"), "policies_issued"),
+			})
+			out.Warnings = merge(out.Warnings, r.Warnings)
+		}
+	}
+	return out
 }

@@ -24,7 +24,7 @@ func sample() *analytics.Service {
 func TestWithoutKeyReturnsVerifiedOverview(t *testing.T) {
 	a := New(Config{})
 	result, err := a.Ask(context.Background(), sample(), "What is the premium?", "", "life")
-	if err != nil || a.Enabled() || result.Mode != "deterministic" || !strings.Contains(result.Answer, "12345") || !strings.Contains(result.Answer, "disabled") || len(result.SourceIDs) != 1 || result.SourceIDs[0] != "source-1" {
+	if err != nil || a.Enabled() || result.Mode != "deterministic" || !strings.Contains(result.Answer, "12,345") || !strings.Contains(result.Answer, "disabled") || len(result.SourceIDs) != 1 || result.SourceIDs[0] != "source-1" {
 		t.Fatalf("response = %+v, error = %v", result, err)
 	}
 }
@@ -32,7 +32,7 @@ func TestWithoutKeyReturnsVerifiedOverview(t *testing.T) {
 func TestUnsupportedQuestionReturnsRefusal(t *testing.T) {
 	for _, question := range []string{"Why did premium grow?", "Forecast next month", "Which stock should I buy?"} {
 		result, err := New(Config{}).Ask(context.Background(), sample(), question, "", "life")
-		if err != nil || len(result.SourceIDs) != 0 || strings.Contains(result.Answer, "12345") {
+		if err != nil || len(result.SourceIDs) != 0 || strings.Contains(result.Answer, "12,345") {
 			t.Fatalf("%q: response = %+v, error = %v", question, result, err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestAnalystToolCycle(t *testing.T) {
 			if (err != nil) != tc.wantError || requests != tc.wantRequests {
 				t.Fatalf("response = %+v, error = %v, requests = %d", result, err, requests)
 			}
-			if !tc.wantError && (result.Mode != "ai" || !strings.Contains(result.Answer, "12345") || len(result.SourceIDs) != 1 || result.SourceIDs[0] != "source-1" ||
+			if !tc.wantError && (result.Mode != "ai" || !strings.Contains(result.Answer, "12,345") || len(result.SourceIDs) != 1 || result.SourceIDs[0] != "source-1" ||
 				len(result.ToolsUsed) != 1 || result.ToolsUsed[0] != "get_market_overview") {
 				t.Fatalf("response = %+v", result)
 			}
@@ -132,5 +132,37 @@ func TestAcceptsOnlyKnownPremiumMetrics(t *testing.T) {
 				t.Errorf("%s with %s: error = %v", name, metric, err)
 			}
 		}
+	}
+}
+
+func TestStructureAndProfileTools(t *testing.T) {
+	data := domain.Dataset{
+		Sources:  []domain.Source{{ID: "one", Scope: "life"}},
+		Periods:  []domain.Period{{ID: "2083-01", FiscalYear: "2083/84", Month: 1, Label: "Shrawan 2083"}},
+		Insurers: []domain.Insurer{{ID: "a", Name: "Alpha Life", Segment: "life"}, {ID: "b", Name: "Beta Life", Segment: "life"}},
+	}
+	a, b := "a", "b"
+	for _, input := range []struct {
+		insurer *string
+		value   int64
+	}{{nil, 100}, {&a, 60}, {&b, 40}} {
+		data.Facts = append(data.Facts, domain.Fact{InsurerID: input.insurer, PeriodID: "2083-01", MetricKey: "gross_premium",
+			Value: &input.value, Unit: "NPR", Kind: "flow", SourceID: "one", Scope: "life"})
+	}
+	s := analytics.New(data)
+	catalog := map[string]claim{}
+	structure, err := runTool(s, functionCall{Name: "get_market_structure", Arguments: "{}"}, "", "life", 25, catalog)
+	if err != nil || len(structure.Claims) == 0 || !strings.Contains(structure.Claims[0].Text, "HHI of gross premium shares) was 5200") {
+		t.Fatalf("structure claims = %+v, error = %v", structure.Claims, err)
+	}
+	profile, err := runTool(s, functionCall{Name: "get_insurer_profile", Arguments: `{"insurer_id":"b"}`}, "", "life", 25, catalog)
+	if err != nil || !strings.Contains(profile.Claims[0].Text, "Beta Life ranked 2 of 2") {
+		t.Fatalf("profile claims = %+v, error = %v", profile.Claims, err)
+	}
+	if _, err := runTool(s, functionCall{Name: "get_insurer_profile", Arguments: `{}`}, "", "life", 25, catalog); err == nil {
+		t.Fatal("insurer_id is required")
+	}
+	if _, err := runTool(s, functionCall{Name: "get_insurer_profile", Arguments: `{"insurer_id":"x; DROP"}`}, "", "life", 25, catalog); err == nil {
+		t.Fatal("insurer_id must be a plain slug")
 	}
 }

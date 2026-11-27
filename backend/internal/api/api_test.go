@@ -13,7 +13,7 @@ func TestRoutesAndValidation(t *testing.T) {
 	for _, tc := range []struct {
 		path string
 		want int
-	}{{"/api/v1/health", 200}, {"/api/v1/periods", 200}, {"/api/v1/market/overview", 200}, {"/api/v1/insurers", 200}, {"/api/v1/market/trends", 200}, {"/api/v1/data/status", 200}, {"/api/v1/market/changes", 200}, {"/api/v1/market/overview?period=bogus", 400}, {"/api/v1/market/overview?period=2083-01", 404}, {"/api/v1/market/overview?scope=other", 400}, {"/api/v1/market/trends?metric=profit", 400}, {"/api/v1/market/trends?from=2083-03&to=2083-01", 400}, {"/api/v1/sources/missing", 404}} {
+	}{{"/api/v1/health", 200}, {"/api/v1/periods", 200}, {"/api/v1/market/overview", 200}, {"/api/v1/insurers", 200}, {"/api/v1/market/trends", 200}, {"/api/v1/data/status", 200}, {"/api/v1/market/changes", 200}, {"/api/v1/market/overview?period=bogus", 400}, {"/api/v1/market/overview?period=2083-01", 404}, {"/api/v1/market/overview?scope=other", 400}, {"/api/v1/market/trends?metric=profit", 400}, {"/api/v1/market/trends?from=2083-03&to=2083-01", 400}, {"/api/v1/sources/missing", 404}, {"/api/v1/market/structure", 200}, {"/api/v1/insurers/unknown", 404}, {"/api/v1/insurers/unknown?scope=other", 400}} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
 		if w.Code != tc.want {
