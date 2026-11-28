@@ -4,7 +4,8 @@ import { useResource } from './api'
 import type { Period, Scope, Status } from './api'
 import { SourceDialog, State } from './components'
 import { periodLabel, scopeName } from './format'
-import { Analyst, Changes, InsurerProfile, Insurers, Overview, Sources, Structure } from './pages'
+import { Changes, InsurerProfile, Insurers, Overview, Sources, Structure } from './pages'
+import { Analyst } from './analyst'
 import { Brand, Landing } from './Landing'
 import { gsap, useMotion } from './motion'
 
@@ -119,7 +120,7 @@ export default function App() {
           {page === 'changes' && <Changes {...props} />}
           {page === 'structure' && <Structure scope={scope} period={period} open={setSource} />}
           {insurer && <InsurerProfile key={insurer + scope} id={insurer} scope={scope} period={period} open={setSource} />}
-          {page === 'analyst' && <Analyst key={query} {...props} period={period} scope={scope} status={status} />}
+          {page === 'analyst' && <Analyst open={setSource} period={period} scope={scope} status={status} />}
         </>}
         {page === 'sources' && statusResult.status === 'ready' && <Sources status={statusResult.data} open={setSource} />}
         {page === 'sources' && statusResult.status === 'loading' && <State type="loading">Loading imported reports…</State>}

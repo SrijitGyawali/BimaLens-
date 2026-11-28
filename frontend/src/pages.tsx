@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, ChartNoAxesColumn, FileText, Search } from 'lucide-react'
-import { request, useResource } from './api'
-import type { Answer, Change, Insurer, Overview as OverviewData, Period, Profile, Scope, Source, Status, Structure as StructureData, TrendPoint } from './api'
+import { ArrowLeft, ArrowRight, FileText, Search } from 'lucide-react'
+import { useResource } from './api'
+import type { Change, Insurer, Overview as OverviewData, Period, Profile, Scope, Source, Status, Structure as StructureData, TrendPoint } from './api'
 import { Bars, Evidence, InsurerLink, PageHeading, SourceLink, State, Trend, Value, Warnings } from './components'
 import type { OpenSource } from './components'
 import { metricSort, metricValue, periodLabel, scopeName } from './format'
@@ -129,57 +128,6 @@ export function Changes({ query, open }: PageProps) {
         </section>
       </>}
     </>}
-  </>
-}
-
-const questions = ['What changed in total premiums?', 'Which insurer gained the most market share?', 'Which changes met the rule threshold?']
-
-export function Analyst({ query, open, period, scope, status }: PageProps & { period: string; scope: Scope; status?: Status }) {
-  const [overview, retry] = useResource<OverviewData>('/market/overview?' + query)
-  const [question, setQuestion] = useState('')
-  const [answer, setAnswer] = useState<Answer>()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  async function ask(event: FormEvent) {
-    event.preventDefault()
-    if (!question.trim() || pending) return
-    setPending(true)
-    setError('')
-    setAnswer(undefined)
-    try {
-      setAnswer(await request<Answer>('/agent/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: question.trim(), period, scope }) }))
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The analyst request failed.')
-    } finally {
-      setPending(false)
-    }
-  }
-  return <>
-    <PageHeading title="Market analyst">Review an evidence-linked brief for the selected reporting period.</PageHeading>
-    {status?.agent_enabled ? <section className="panel analyst">
-      <h2>Ask about this period</h2>
-      <div className="sample-questions">{questions.map(item => <button key={item} className="button" onClick={() => setQuestion(item)}>{item}</button>)}</div>
-      <form onSubmit={ask}><label htmlFor="question">Question</label><textarea id="question" required maxLength={500} rows={3} value={question} onChange={event => setQuestion(event.target.value)} />
-        <button className="button primary" disabled={pending || !question.trim()}>Ask analyst <ArrowRight size={16} /></button>
-      </form>
-      {pending && <State type="loading">Preparing your answer…</State>}
-      {error && <State type="error">{error}</State>}
-      {answer && <div className="analyst-answer" aria-live="polite"><h3>{answer.mode === 'ai' ? 'AI analyst response' : 'Deterministic brief'}</h3>
-        <p>{answer.answer}</p>
-        {!!answer.tools_used?.length && <p className="tools-used">Data tools used: {answer.tools_used.map((name, index) => <code key={index}>{name}</code>)}</p>}
-        <Evidence ids={answer.source_ids} open={open} /><Warnings warnings={answer.warnings} /></div>}
-    </section> : <section className="panel analyst">
-      <span className="mode"><ChartNoAxesColumn size={15} /> Deterministic brief</span>
-      <h2>Period summary</h2>
-      <p>Conversational analysis is disabled. This brief uses the dashboard’s calculated metrics.</p>
-      {overview.status === 'loading' && <State type="loading">Loading the period summary…</State>}
-      {overview.status === 'error' && <State type="error" retry={retry}>{overview.message}</State>}
-      {overview.status === 'ready' && (overview.data.period ? <div className="analyst-answer">
-        <h3>{periodLabel(overview.data.period)}</h3><p>{overview.data.brief}</p>
-        <Evidence ids={[...(overview.data.premium.source_ids ?? []), ...(overview.data.growth.source_ids ?? [])]} open={open} />
-        <Warnings warnings={overview.data.warnings} /></div> : <State type="empty">Import an official report to generate a period summary.</State>)}
-    </section>}
   </>
 }
 
