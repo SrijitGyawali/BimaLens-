@@ -56,7 +56,7 @@ func TestAnalystToolCycle(t *testing.T) {
 		{"invented source", "{}", `{"claim_ids":["c1"],"source_ids":["invented"]}`, true, 3},
 		// Failed answers are retried once, so a rejected cycle makes one more provider request.
 		{"invalid arguments", `{"query":"SELECT 1"}`, "", true, 2},
-		{"null argument", `{"period":null}`, "", true, 2},
+		{"null argument", `{"period":null}`, `{"claim_ids":["c1"]}`, false, 2},
 		{"duplicate argument", `{"period":"","period":"2083-01"}`, "", true, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

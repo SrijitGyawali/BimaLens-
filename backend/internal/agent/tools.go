@@ -31,13 +31,15 @@ type toolSchema struct {
 	AdditionalProperties bool                 `json:"additionalProperties"`
 }
 type toolField struct {
-	Type        string   `json:"type"`
-	Description string   `json:"description"`
-	Enum        []string `json:"enum,omitempty"`
+	Type        any    `json:"type"`
+	Description string `json:"description"`
+	Enum        []any  `json:"enum,omitempty"`
 }
 
-var periodField = toolField{Type: "string", Description: "Fiscal month in YYYY-MM format."}
-var premiumField = toolField{Type: "string", Description: "Premium metric. Defaults to gross_premium.", Enum: []string{"gross_premium", "first_year_premium", "renewal_premium"}}
+// Optional fields accept null, which some models send to mean "use the default"; it is treated as omitted.
+var optional = []string{"string", "null"}
+var periodField = toolField{Type: optional, Description: "Fiscal month in YYYY-MM format. Omit for the selected period."}
+var premiumField = toolField{Type: optional, Description: "Premium metric. Defaults to gross_premium.", Enum: []any{"gross_premium", "first_year_premium", "renewal_premium", nil}}
 
 var availableTools = []toolDefinition{
 	defineTool("get_market_overview", "Reported market gross premium and comparable monthly growth.", map[string]toolField{"period": periodField}),
@@ -86,11 +88,17 @@ func parseTool(call functionCall) (map[string]string, error) {
 	for key, raw := range fields {
 		field, allowed := schema.Properties[key]
 		var value *string
-		if !allowed || json.Unmarshal(raw, &value) != nil || value == nil {
+		if !allowed || json.Unmarshal(raw, &value) != nil {
 			return nil, errInvalidTool
 		}
+		if value == nil {
+			if slices.Contains(schema.Required, key) {
+				return nil, errInvalidTool
+			}
+			continue
+		}
 		if key == "metric" {
-			if !slices.Contains(field.Enum, *value) {
+			if !slices.Contains(field.Enum, any(*value)) {
 				return nil, errInvalidTool
 			}
 			args[key] = *value
