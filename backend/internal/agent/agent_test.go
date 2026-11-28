@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -171,5 +172,47 @@ func TestStructureAndProfileTools(t *testing.T) {
 func TestFinalAnswerInsideProse(t *testing.T) {
 	if got := extractObject("Here are the claims: {\"claim_ids\":[\"c1\"]} Thanks."); got != `{"claim_ids":["c1"]}` {
 		t.Fatalf("extractObject = %q", got)
+	}
+}
+
+func TestSubmitAnswerToolAndRateLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		second  func(w *httptest.ResponseRecorder)
+		wantErr error
+	}{
+		{"submit tool", func(w *httptest.ResponseRecorder) {
+			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"2","type":"function","function":{"name":"submit_answer","arguments":"{\"claim_ids\":[\"c1\"]}"}}]}}]}`)
+		}, nil},
+		{"rate limited", func(w *httptest.ResponseRecorder) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"error":{"message":"Rate limit reached"}}`)
+		}, ErrBusy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			a := New(Config{APIKey: "test", Model: "test", BaseURL: "https://provider.example/v1"})
+			a.client.Transport = providerTransport(func(r *http.Request) (*http.Response, error) {
+				w := httptest.NewRecorder()
+				requests++
+				if requests == 1 {
+					fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"1","type":"function","function":{"name":"get_market_overview","arguments":"{}"}}]}}]}`)
+				} else {
+					tc.second(w)
+				}
+				return w.Result(), nil
+			})
+			result, err := a.Ask(context.Background(), sample(), "What is the premium?", "", "life")
+			if tc.wantErr != nil {
+				// A rate limit is not retried.
+				if !errors.Is(err, tc.wantErr) || requests != 2 {
+					t.Fatalf("error = %v, requests = %d", err, requests)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(result.Answer, "12,345") || len(result.SourceIDs) != 1 {
+				t.Fatalf("response = %+v, error = %v", result, err)
+			}
+		})
 	}
 }

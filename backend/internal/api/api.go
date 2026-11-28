@@ -5,6 +5,7 @@ import (
 	"bimalens/internal/analytics"
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/gin-gonic/gin"
 	"io"
 	"log"
@@ -226,6 +227,10 @@ func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64,
 		answer, e := a.Ask(ctx, s, q.Question, q.Period, q.Scope)
 		if e != nil {
 			log.Printf("analyst failed: %v", e)
+			if errors.Is(e, agent.ErrBusy) {
+				fail(c, 429, "analyst_busy", "The analyst has reached its free AI usage limit for this minute. Please try again shortly.")
+				return
+			}
 			fail(c, 502, "analyst_failed", "The provider could not produce a verified answer. Please retry or use the market overview.")
 			return
 		}

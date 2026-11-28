@@ -31,10 +31,14 @@ type toolSchema struct {
 	AdditionalProperties bool                 `json:"additionalProperties"`
 }
 type toolField struct {
-	Type        any    `json:"type"`
-	Description string `json:"description"`
-	Enum        []any  `json:"enum,omitempty"`
+	Type        any        `json:"type"`
+	Description string     `json:"description,omitempty"`
+	Enum        []any      `json:"enum,omitempty"`
+	Items       *toolField `json:"items,omitempty"`
 }
+
+// submitTool ends the conversation: its arguments are the final answer, {"claim_ids": [...]}.
+const submitTool = "submit_answer"
 
 // Optional fields accept null, which some models send to mean "use the default"; it is treated as omitted.
 var optional = []string{"string", "null"}
@@ -49,6 +53,8 @@ var availableTools = []toolDefinition{
 	defineTool("get_market_structure", "Market concentration (HHI, top-three share) and renewal share of premium for each imported period.", map[string]toolField{}),
 	defineTool("get_insurer_profile", "One insurer's premium, rank, market share, growth and renewal share across imported periods.", map[string]toolField{"insurer_id": {Type: "string", Description: "Insurer ID from compare_insurers, e.g. nepal-life."}}, "insurer_id"),
 	defineTool("get_source", "Look up provenance for an imported source ID in the selected scope.", map[string]toolField{"source_id": {Type: "string", Description: "Imported source ID."}}, "source_id"),
+	defineTool(submitTool, "Submit the final answer: up to eight relevant claim IDs returned by the data tools, or an empty list if they do not support the question.",
+		map[string]toolField{"claim_ids": {Type: "array", Items: &toolField{Type: "string"}}}, "claim_ids"),
 }
 
 func defineTool(name, description string, properties map[string]toolField, required ...string) toolDefinition {
