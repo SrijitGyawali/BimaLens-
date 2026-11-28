@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/gin-gonic/gin"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -224,6 +225,7 @@ func New(s *analytics.Service, a *agent.Agent, origin string, threshold float64,
 		defer cancel()
 		answer, e := a.Ask(ctx, s, q.Question, q.Period, q.Scope)
 		if e != nil {
+			log.Printf("analyst failed: %v", e)
 			fail(c, 502, "analyst_failed", "The provider could not produce a verified answer. Please retry or use the market overview.")
 			return
 		}

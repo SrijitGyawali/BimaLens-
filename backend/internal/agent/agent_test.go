@@ -52,11 +52,12 @@ func TestAnalystToolCycle(t *testing.T) {
 	}{
 		{"valid", "{}", `{"claim_ids":["c1"]}`, false, 2},
 		{"fenced json", "{}", "```json\n{\"claim_ids\":[\"c1\"]}\n```", false, 2},
-		{"invented claim", "{}", `{"claim_ids":["c999"]}`, true, 2},
-		{"invented source", "{}", `{"claim_ids":["c1"],"source_ids":["invented"]}`, true, 2},
-		{"invalid arguments", `{"query":"SELECT 1"}`, "", true, 1},
-		{"null argument", `{"period":null}`, "", true, 1},
-		{"duplicate argument", `{"period":"","period":"2083-01"}`, "", true, 1},
+		{"invented claim", "{}", `{"claim_ids":["c999"]}`, true, 3},
+		{"invented source", "{}", `{"claim_ids":["c1"],"source_ids":["invented"]}`, true, 3},
+		// Failed answers are retried once, so a rejected cycle makes one more provider request.
+		{"invalid arguments", `{"query":"SELECT 1"}`, "", true, 2},
+		{"null argument", `{"period":null}`, "", true, 2},
+		{"duplicate argument", `{"period":"","period":"2083-01"}`, "", true, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := 0
@@ -164,5 +165,11 @@ func TestStructureAndProfileTools(t *testing.T) {
 	}
 	if _, err := runTool(s, functionCall{Name: "get_insurer_profile", Arguments: `{"insurer_id":"x; DROP"}`}, "", "life", 25, catalog); err == nil {
 		t.Fatal("insurer_id must be a plain slug")
+	}
+}
+
+func TestFinalAnswerInsideProse(t *testing.T) {
+	if got := extractObject("Here are the claims: {\"claim_ids\":[\"c1\"]} Thanks."); got != `{"claim_ids":["c1"]}` {
+		t.Fatalf("extractObject = %q", got)
 	}
 }

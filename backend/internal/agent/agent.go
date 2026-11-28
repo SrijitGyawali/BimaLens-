@@ -98,7 +98,15 @@ func (a *Agent) Ask(ctx context.Context, s *analytics.Service, question, period,
 		response.Warnings = append(response.Warnings, overview.Warnings...)
 		return response, nil
 	}
-	return a.askProvider(ctx, s, response, question, period, scope)
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		var answer Response
+		answer, err = a.askProvider(ctx, s, response, question, period, scope)
+		if err == nil || ctx.Err() != nil {
+			return answer, err
+		}
+	}
+	return response, err
 }
 
 type functionCall struct {
@@ -160,11 +168,12 @@ func (a *Agent) askProvider(ctx context.Context, s *analytics.Service, response 
 
 func (a *Agent) complete(ctx context.Context, history []message) (message, error) {
 	body, err := json.Marshal(struct {
-		Model     string           `json:"model"`
-		Messages  []message        `json:"messages"`
-		Tools     []toolDefinition `json:"tools"`
-		MaxTokens int              `json:"max_tokens"`
-	}{a.config.Model, history, availableTools, 600})
+		Model       string           `json:"model"`
+		Messages    []message        `json:"messages"`
+		Tools       []toolDefinition `json:"tools"`
+		MaxTokens   int              `json:"max_tokens"`
+		Temperature float64          `json:"temperature"`
+	}{a.config.Model, history, availableTools, 600, 0})
 	if err != nil {
 		return message{}, errInvalidOutput
 	}
@@ -180,7 +189,8 @@ func (a *Agent) complete(ctx context.Context, history []message) (message, error
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return message{}, fmt.Errorf("analyst provider returned HTTP %d", res.StatusCode)
+		excerpt, _ := io.ReadAll(io.LimitReader(res.Body, 300))
+		return message{}, fmt.Errorf("analyst provider returned HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(excerpt)))
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxProviderBytes+1))
 	if err != nil || len(data) > maxProviderBytes {
@@ -203,7 +213,7 @@ func (a *Agent) complete(ctx context.Context, history []message) (message, error
 }
 
 func render(response Response, content string, catalog map[string]claim) (Response, error) {
-	fields, err := readObject(stripCodeFence(content))
+	fields, err := readObject(extractObject(content))
 	var chosen []string
 	if err != nil || len(fields) != 1 || json.Unmarshal(fields["claim_ids"], &chosen) != nil || chosen == nil || len(chosen) > maxClaims {
 		return response, errInvalidOutput
@@ -224,6 +234,16 @@ func render(response Response, content string, catalog map[string]claim) (Respon
 		response.Answer = "The imported reports did not provide evidence for this question."
 	}
 	return response, nil
+}
+
+// extractObject returns the JSON object in a final answer, ignoring a code fence or a sentence around it.
+func extractObject(content string) string {
+	content = stripCodeFence(content)
+	start, end := strings.Index(content, "{"), strings.LastIndex(content, "}")
+	if start < 0 || end < start {
+		return content
+	}
+	return content[start : end+1]
 }
 
 // stripCodeFence accepts a final answer wrapped in a Markdown code block, which many models add.
