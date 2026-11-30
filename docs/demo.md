@@ -8,7 +8,7 @@ Run the documented acquisition/import and both local servers. The current review
 4. Open Market structure. Explain HHI (sum of squared shares, 1,192 in Ashwin) and the top-three share, and point out that renewal share was lowest in Ashar, the fiscal year's final month.
 5. Open Market changes. Identify the largest share gain/loss; enable Flagged only. Explain the 25% descriptive rule and why it does not establish causation.
 6. Select Ashadh FY 2082/83. Show the explicit warning about monthly versus year-to-date reconciliation. Explain why the direct monthly column is used.
-7. Open Analyst. Without a key the deterministic brief is labeled clearly. With a configured provider, ask which insurer gained the most share and inspect its evidence. Never describe an untested provider result as verified.
+7. Open Analyst. Click a suggested question such as "Which insurer gained the most market share?". Show the numbered verified facts, the source chips, and the Answer details panel (tools used, source files, data notes). Without an API key the page shows a labelled deterministic brief instead.
 8. Open Sources to show 9 reports, 9 periods and 630 facts. Re-run import and show that counts remain unchanged.
 
 Screenshots of the running app are in `docs/images/`. The browser flows above were checked in the local running application. Mobile verification included a 375 CSS-pixel viewport with no page-wide horizontal overflow; tables and navigation can scroll within their own containers.

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 410" width="1000" height="410" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">BimaLens architecture</title>
+  <desc id="desc">Official NIA Excel reports flow left to right through Python ingestion, a Go and SQLite backend, and two interfaces: the React research desk and the AI analyst. A daily GitHub Action watches NIA for new reports and proposes them as pull requests.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0066cc"/>
+    </marker>
+    <style>
+      .col { fill: #f5f5f7; }
+      .card { fill: #ffffff; stroke: #e0e0e0; }
+      .head { font-size: 17px; font-weight: 600; fill: #1d1d1f; }
+      .tech { font-size: 12px; font-weight: 500; fill: #0066cc; }
+      .name { font-size: 13.5px; font-weight: 600; fill: #1d1d1f; }
+      .note { font-size: 12px; fill: #6e6e73; }
+      .flow { stroke: #0066cc; stroke-width: 2.5; fill: none; }
+      .watch { stroke: #0066cc; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="409" rx="20" fill="#ffffff" stroke="#d2d2d7"/>
+
+  <!-- Source -->
+  <rect x="20" y="40" width="120" height="260" rx="14" fill="#1d1d1f"/>
+  <text x="80" y="140" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff">NIA</text>
+  <text x="80" y="166" text-anchor="middle" font-size="12.5" fill="#d2d2d7">Official monthly</text>
+  <text x="80" y="183" text-anchor="middle" font-size="12.5" fill="#d2d2d7">Excel reports</text>
+  <text x="80" y="212" text-anchor="middle" font-size="11.5" fill="#2997ff">nia.gov.np</text>
+
+  <!-- 1 Ingestion -->
+  <rect class="col" x="184" y="40" width="230" height="260" rx="14"/>
+  <text class="head" x="200" y="70">1 · Ingestion</text>
+  <text class="tech" x="200" y="89">Python · openpyxl</text>
+  <rect class="card" x="196" y="104" width="206" height="54" rx="10"/>
+  <text class="name" x="210" y="126">source-manifest.json</text>
+  <text class="note" x="210" y="144">Pinned URLs + SHA-256</text>
+  <rect class="card" x="196" y="166" width="206" height="54" rx="10"/>
+  <text class="name" x="210" y="188">fetch.py</text>
+  <text class="note" x="210" y="206">Download, verify the hash</text>
+  <rect class="card" x="196" y="228" width="206" height="54" rx="10"/>
+  <text class="name" x="210" y="250">normalize.py</text>
+  <text class="note" x="210" y="268">Parse · lakh → NPR · reconcile</text>
+
+  <!-- 2 Backend -->
+  <rect class="col" x="458" y="40" width="230" height="260" rx="14"/>
+  <text class="head" x="474" y="70">2 · Backend</text>
+  <text class="tech" x="474" y="89">Go · Gin · SQLite</text>
+  <rect class="card" x="470" y="104" width="206" height="54" rx="10"/>
+  <text class="name" x="484" y="126">Importer</text>
+  <text class="note" x="484" y="144">One transaction, no duplicates</text>
+  <rect class="card" x="470" y="166" width="206" height="54" rx="10"/>
+  <text class="name" x="484" y="188">SQLite</text>
+  <text class="note" x="484" y="206">630 facts + cell provenance</text>
+  <rect class="card" x="470" y="228" width="206" height="54" rx="10"/>
+  <text class="name" x="484" y="250">Analytics + REST API</text>
+  <text class="note" x="484" y="268">Share, growth, HHI (exact)</text>
+
+  <!-- 3 Interfaces -->
+  <rect class="col" x="732" y="40" width="248" height="260" rx="14"/>
+  <text class="head" x="748" y="70">3 · Interfaces</text>
+  <text class="tech" x="748" y="89">React · TypeScript · LLM</text>
+  <rect class="card" x="744" y="104" width="224" height="54" rx="10"/>
+  <text class="name" x="758" y="126">Research desk</text>
+  <text class="note" x="758" y="144">Charts, tables, source links</text>
+  <rect class="card" x="744" y="166" width="224" height="54" rx="10"/>
+  <text class="name" x="758" y="188">AI analyst</text>
+  <text class="note" x="758" y="206">7 read-only tools → claim IDs</text>
+  <rect class="card" x="744" y="228" width="224" height="54" rx="10"/>
+  <text class="name" x="758" y="250">LLM (Groq, gpt-oss-120b)</text>
+  <text class="note" x="758" y="268">Picks claims, never writes numbers</text>
+
+  <!-- Main flow -->
+  <line class="flow" x1="142" y1="170" x2="180" y2="170" marker-end="url(#arrow)"/>
+  <line class="flow" x1="416" y1="170" x2="454" y2="170" marker-end="url(#arrow)"/>
+  <line class="flow" x1="690" y1="170" x2="728" y2="170" marker-end="url(#arrow)"/>
+
+  <!-- Report watcher -->
+  <rect x="20" y="326" width="960" height="64" rx="14" fill="#e8f1fb"/>
+  <text class="name" x="160" y="352">Report watcher · daily GitHub Action</text>
+  <text class="note" x="160" y="372">Checks NIA each morning, validates any new report with the same parser, and opens a pull request to the manifest for review.</text>
+  <path class="watch" d="M80 302 V 322" marker-end="url(#arrow)"/>
+  <path class="watch" d="M299 324 V 304" marker-end="url(#arrow)"/>
+</svg>
