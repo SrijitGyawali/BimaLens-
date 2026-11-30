@@ -1,6 +1,5 @@
 .git
 .github
-.claude
 .cache
 .venv
 **/node_modules

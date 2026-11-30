@@ -1,6 +1,5 @@
-/* BimaLens visual layer, inspired by Apple's design language (see DESIGN.md): near-invisible chrome, white and
-   parchment canvases, near-black ink, one Action Blue for everything interactive, pill controls and 18px cards.
-   Layout, grids and spacing are unchanged from the previous theme; only type, colour and surface treatment differ. */
+/* BimaLens visual layer: white and parchment canvases, near-black ink, one blue for everything interactive,
+   pill controls and 18px cards. */
 :root {
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
   --heading: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;

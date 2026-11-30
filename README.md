@@ -214,10 +214,6 @@ scripts/          Evaluation and import helpers
 .github/          CI and the daily report watcher
 ```
 
-## How I used AI tools
-
-The brief allows AI coding tools. The first version was built with OpenAI Codex from the specification in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md). Claude Code was then used to simplify the code, harden the analyst for a real LLM provider, build the chat interface, and add the insurer profile, market structure and report watcher features. Every figure the app shows is checked against the original workbooks by `scripts/evaluate.py`, and the commit history records each step.
-
 ## Limitations and next steps
 
 - Covers conventional life insurers only. Dedicated micro-life and non-life insurers are not yet imported.
@@ -225,4 +221,4 @@ The brief allows AI coding tools. The first version was built with OpenAI Codex 
 - Groq's free tier allows a few analyst questions a minute, and the free hosting plan sleeps when idle.
 - Next steps: micro-life ingestion, a monthly "what changed" briefing, and insurer side-by-side comparison.
 
-Demo: [3-minute video script](docs/demo-video-script.md) · [full walkthrough](docs/demo.md)
+Demo walkthrough: [docs/demo.md](docs/demo.md)
