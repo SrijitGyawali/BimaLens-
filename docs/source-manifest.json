@@ -3,6 +3,21 @@
   "listing_url": "https://www.nia.gov.np/insurance-industry-data",
   "reports": [
     {
+      "report_title": "Monthly life & micro life insurance business: Kartik, 2083 (as on Mid. Nov., 2026)",
+      "source_url": "https://www.nia.gov.np/Admin/images/InsurerStatistics/Files/6b0e524e76e53_1796100686.xlsx",
+      "filename": "6b0e524e76e53_1796100686.xlsx",
+      "retrieved_at": "2026-12-01T20:54:56Z",
+      "http_status": 200,
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "byte_size": 63121,
+      "sha256": "c93d51229723393aa2a8206307786ad85a3fb7acb8a1269737f9e308edc947be",
+      "period_id": "2083-04",
+      "version": 1,
+      "worksheet": "Life Kartik",
+      "sheet_dimensions": "A2:M96",
+      "workbook_signature": "504b0304"
+    },
+    {
       "report_title": "Monthly life & micro life insurance business: Ashwin, 2083 (as on Mid. Oct., 2026)",
       "source_url": "https://www.nia.gov.np/Admin/images/InsurerStatistics/Files/6aec02632eab1_1793852003.xlsx",
       "filename": "6aec02632eab1_1793852003.xlsx",
